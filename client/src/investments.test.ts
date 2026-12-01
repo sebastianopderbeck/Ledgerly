@@ -2,8 +2,8 @@ import { describe, it, expect } from "vitest";
 import type { CashFlowMonthDTO, InvestmentBridge } from "@ledgerly/shared";
 import { formatMoney } from "./format.js";
 import {
-  amountIn, bridgeStepLabel, bridgeSteps, classLabel, investmentYears, fundingSummary, gainColor, gainSubtitle, investmentPeriod, otherCurrency,
-  periodInflation, rendimientoLabel, warningLabel, yearStartOf,
+  alertLabel, amountIn, bridgeStepLabel, bridgeSteps, classLabel, investmentYears, startDateLabel, fundingSummary, gainColor, gainSubtitle, investmentPeriod, otherCurrency,
+  periodInflation, rendimientoLabel, yearStartOf,
 } from "./investments.js";
 
 const TODAY = "2026-12-01";
@@ -62,6 +62,16 @@ describe("fundingSummary", () => {
     expect(summary).toMatchObject({ sinInvertir: 0, excedente: 300, porcentaje: 1.3 });
   });
 
+  it("con un margen negativo y sin aportes no inventa un excedente", () => {
+    const summary = fundingSummary([month("2026-01", { margen: -200 })], "2026-01-01", TODAY, []);
+    expect(summary).toMatchObject({ libre: -200, invertido: 0, porcentaje: null, sinInvertir: 0, excedente: 0 });
+  });
+
+  it("con un margen negativo, lo que se aportó es todo excedente", () => {
+    const summary = fundingSummary([month("2026-01", { margen: -200 })], "2026-01-01", TODAY, [{ mes: "2026-01", ars: 100 }]);
+    expect(summary).toMatchObject({ excedente: 100, sinInvertir: 0 });
+  });
+
   it("sin meses completos no calcula el porcentaje pero deja las notas", () => {
     const summary = fundingSummary([meses[2]], "2026-01-01", TODAY, aportes);
     expect(summary).toMatchObject({ meses: 0, libre: 0, porcentaje: null });
@@ -113,10 +123,18 @@ describe("etiquetas", () => {
     expect(classLabel("cripto")).toBe("Cripto");
   });
 
-  it("warningLabel explica cada aviso", () => {
-    const conAviso = bridge({ sinValuar: money(500_000), hoyFecha: "2026-10-15" });
-    expect(warningLabel("aportes_sin_valor", conAviso, "ARS")).toBe(`+ ${formatMoney(500_000, "ARS")} sin valuar`);
-    expect(warningLabel("valor_viejo", conAviso, "ARS")).toBe("Último valor: 15 de octubre");
+  it("alertLabel explica cada aviso y nombra la inversión si la clase tiene varias", () => {
+    const alerta = { aviso: "aportes_sin_valor" as const, activoId: "a", hoyFecha: "2026-10-15", sinValuar: money(500_000) };
+    expect(alertLabel(alerta, null, "ARS")).toBe(`+ ${formatMoney(500_000, "ARS")} sin valuar`);
+    expect(alertLabel({ ...alerta, aviso: "valor_viejo" }, null, "ARS")).toBe("Último valor: 15 de octubre");
+    expect(alertLabel({ ...alerta, aviso: "valor_viejo" }, "Lemon", "ARS")).toBe("Lemon: último valor 15 de octubre");
+    expect(alertLabel(alerta, "Lemon", "ARS")).toBe(`Lemon: + ${formatMoney(500_000, "ARS")} sin valuar`);
+  });
+
+  it("startDateLabel muestra el día del inicio y el año si es de otro", () => {
+    expect(startDateLabel("2026-01-01", "2026-01-01")).toBe("al 1 de enero");
+    expect(startDateLabel("2025-12-15", "2026-01-01")).toBe("al 15 de diciembre de 2025");
+    expect(startDateLabel(null, "2026-01-01")).toBe("");
   });
 });
 

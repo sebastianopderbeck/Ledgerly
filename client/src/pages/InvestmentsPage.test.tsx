@@ -113,6 +113,7 @@ describe("InvestmentsPage", () => {
     renderPage();
     expect(await screen.findByText(NO_MEP)).toBeInTheDocument();
     BUTTONS.forEach((name) => expect(screen.getByRole("button", { name })).toBeInTheDocument());
+    expect(screen.getByRole("button", { name: /Filtros/ })).toBeInTheDocument();
   });
 
   it("abre las hojas de carga y el editor de una inversión", async () => {

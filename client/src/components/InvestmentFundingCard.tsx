@@ -22,6 +22,7 @@ interface FundingBarProps {
 const SUBTITLE = "Meses completos de Flujo, en pesos.";
 const INVESTED_LABEL = "A la cartera";
 const IDLE_LABEL = "Quedó en la cuenta o se gastó fuera de lo registrado";
+const NOTHING_FREE = "En estos meses no te quedó plata libre.";
 
 const rowSx = (total: boolean): SxProps<Theme> => ({
   display: "flex", justifyContent: "space-between", gap: 2, py: 0.75,
@@ -68,9 +69,12 @@ export const InvestmentFundingCard = ({ summary }: InvestmentFundingCardProps) =
   const percentLine = porcentaje !== null && (
     <Typography variant="body2" sx={{ mt: 1.5 }}>Invertiste {formatPercent(porcentaje * 100)} de lo que te quedó libre</Typography>
   );
-  const usage = excedente > 0
-    ? <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>{`Pusiste ${ars(excedente)} más de lo que te quedó libre: salió de ahorros o de antes del período`}</Typography>
-    : <FundingBar invertido={invertido} sinInvertir={sinInvertir} />;
+  const usageText = excedente > 0
+    ? `Pusiste ${ars(excedente)} más de lo que te quedó libre: salió de ahorros o de antes del período`
+    : NOTHING_FREE;
+  const usage = excedente > 0 || libre <= 0
+    ? <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>{usageText}</Typography>
+    : <FundingBar invertido={Math.max(invertido, 0)} sinInvertir={sinInvertir} />;
   const body = meses > 0 && (
     <>
       {rowItems}

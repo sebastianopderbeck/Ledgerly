@@ -58,11 +58,18 @@ const InvestmentsHeader = ({ canRecord, onAddMovement, onAddValue, onAddInvestme
 const InvestmentsContent = ({ page, onEditAsset }: InvestmentsContentProps) => {
   const { data, isLoading, error, assets, currency, funding, steps, inflacion, yearOptions, openValue } = page;
 
-  if (isLoading) return <CircularProgress />;
-  if (error) return <Alert severity="error">{error.message}</Alert>;
-  if (!data) return <Typography color="text.secondary">{EMPTY_TEXT}</Typography>;
-
   const filters = <FiltersBar fields={FIELDS} yearOptions={yearOptions} />;
+
+  if (isLoading) return <CircularProgress />;
+  if (error) {
+    return (
+      <>
+        {filters}
+        <Alert severity="error">{error.message}</Alert>
+      </>
+    );
+  }
+  if (!data) return <Typography color="text.secondary">{EMPTY_TEXT}</Typography>;
   if (data.clases.length === 0) {
     return (
       <>
@@ -90,6 +97,7 @@ const InvestmentsContent = ({ page, onEditAsset }: InvestmentsContentProps) => {
         total={data.total}
         assets={assets}
         currency={currency}
+        desde={data.desde}
         onEditAsset={onEditAsset}
         onAddValue={openValue}
       />

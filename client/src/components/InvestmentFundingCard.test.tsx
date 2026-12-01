@@ -33,6 +33,12 @@ describe("InvestmentFundingCard", () => {
     expect(screen.queryByText("A la cartera")).not.toBeInTheDocument();
   });
 
+  it("sin plata libre lo dice en vez de la barra", () => {
+    renderWithProviders(<InvestmentFundingCard summary={{ ...SUMMARY, libre: -200, invertido: 0, porcentaje: null, sinInvertir: 0, excedente: 0 }} />);
+    expect(screen.getByText("En estos meses no te quedó plata libre.")).toBeInTheDocument();
+    expect(screen.queryByText("A la cartera")).not.toBeInTheDocument();
+  });
+
   it("sin meses completos muestra solo las notas", () => {
     renderWithProviders(<InvestmentFundingCard summary={{ ...SUMMARY, meses: 0, libre: 0, porcentaje: null, notas: ["Sin enero 2026: falta resumen Visa"] }} />);
     expect(screen.getByText("Sin enero 2026: falta resumen Visa")).toBeInTheDocument();

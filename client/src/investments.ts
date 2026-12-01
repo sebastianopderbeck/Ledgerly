@@ -1,6 +1,6 @@
 import {
-  INVESTMENT_CLASS_LABELS, type CashFlowMonthDTO, type Currency, type InflationRateDTO, type InvestmentBridge,
-  type InvestmentClass, type InvestmentWarning, type ManualAssetDTO, type Money,
+  INVESTMENT_CLASS_LABELS, type CashFlowMonthDTO, type Currency, type InflationRateDTO, type InvestmentAlert,
+  type InvestmentBridge, type InvestmentClass, type ManualAssetDTO, type Money,
 } from "@ledgerly/shared";
 import { yearsOf, type YearSelection } from "./filters/globalFilters.js";
 import { formatMoney, formatPercent, formatSignedPercent } from "./format.js";
@@ -91,6 +91,8 @@ export function fundingSummary(
   const mesesCompletos = new Set(completos.map(({ mes }) => mes));
   const libre = sum(completos.map(({ margen }) => margen ?? 0));
   const invertido = sum(aportesPorMes.filter(({ mes }) => mesesCompletos.has(mes)).map(({ ars }) => ars));
+  const libreDisponible = Math.max(libre, 0);
+  const aportado = Math.max(invertido, 0);
   return {
     ingresos: sum(completos.map(({ ingreso }) => ingreso ?? 0)),
     tarjetas: sum(completos.map(({ tarjetas }) => tarjetas)),
@@ -99,8 +101,8 @@ export function fundingSummary(
     libre,
     invertido,
     porcentaje: libre > 0 ? invertido / libre : null,
-    sinInvertir: Math.max(libre - invertido, 0),
-    excedente: Math.max(invertido - libre, 0),
+    sinInvertir: Math.max(libreDisponible - aportado, 0),
+    excedente: Math.max(aportado - libreDisponible, 0),
     meses: completos.length,
     notas: enPeriodo.flatMap(monthNote),
   };
@@ -148,9 +150,18 @@ export function bridgeSteps(bridge: InvestmentBridge, currency: Currency): Bridg
   ];
 }
 
-export function warningLabel(aviso: InvestmentWarning, bridge: InvestmentBridge, currency: Currency): string {
-  if (aviso === "aportes_sin_valor") return `+ ${formatMoney(amountIn(bridge.sinValuar, currency), currency)} sin valuar`;
-  return bridge.hoyFecha ? `Último valor: ${formatDayOfMonthLong(bridge.hoyFecha)}` : "Sin valor anotado";
+export function alertLabel(alerta: InvestmentAlert, nombre: string | null, currency: Currency): string {
+  const prefijo = nombre ? `${nombre}: ` : "";
+  if (alerta.aviso === "aportes_sin_valor") return `${prefijo}+ ${formatMoney(amountIn(alerta.sinValuar, currency), currency)} sin valuar`;
+  const fecha = formatDayOfMonthLong(alerta.hoyFecha);
+  return nombre ? `${prefijo}último valor ${fecha}` : `Último valor: ${fecha}`;
+}
+
+export function startDateLabel(inicioFecha: string | null, desde: string): string {
+  if (inicioFecha === null) return "";
+  const year = yearOf(inicioFecha);
+  const suffix = year === yearOf(desde) ? "" : ` de ${year}`;
+  return `al ${formatDayOfMonthLong(inicioFecha)}${suffix}`;
 }
 
 export const investmentYears = (assets: ManualAssetDTO[]): string[] =>

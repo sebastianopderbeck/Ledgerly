@@ -14,9 +14,13 @@ afterEach(() => {
 
 const VIEJA = { ...BONOS, id: "a-vieja", nombre: "Vieja", clase: null };
 
+const LEMON = { ...BINANCE, id: "a-lemon", nombre: "Lemon" };
+
 const CLASES = [
   classBridge("bonos", ["a-bonos"]),
-  classBridge("cripto", ["a-bin"], { avisos: ["aportes_sin_valor"], sinValuar: money(500_000) }),
+  classBridge("cripto", ["a-bin"], { avisos: ["aportes_sin_valor"], sinValuar: money(500_000) }, [
+    { aviso: "aportes_sin_valor", activoId: "a-bin", hoyFecha: "2026-11-30", sinValuar: money(500_000) },
+  ]),
   classBridge(null, ["a-vieja"]),
 ];
 
@@ -25,7 +29,7 @@ const TOTAL = bridge({ avisos: ["aportes_sin_valor", "valor_viejo"], sinValuar: 
 const setup = () => {
   const handlers = { onEditAsset: vi.fn(), onAddValue: vi.fn() };
   renderWithProviders(
-    <InvestmentClassSection clases={CLASES} total={TOTAL} assets={[BONOS, BINANCE, VIEJA]} currency="ARS" {...handlers} />,
+    <InvestmentClassSection clases={CLASES} total={TOTAL} assets={[BONOS, BINANCE, VIEJA]} currency="ARS" desde="2026-01-01" {...handlers} />,
   );
   return handlers;
 };
@@ -56,6 +60,24 @@ describe("InvestmentClassSection", () => {
     expect(onEditAsset).toHaveBeenCalledWith("a-bin");
     await userEvent.click(screen.getByRole("button", { name: `+ ${formatMoney(500_000, "ARS")} sin valuar` }));
     expect(onAddValue).toHaveBeenCalledWith("a-bin");
+  });
+
+  it("muestra desde qué fecha cuenta el inicio", () => {
+    setup();
+    const rows = within(screen.getByRole("table")).getAllByRole("row");
+    expect(rows[1]).toHaveTextContent("al 1 de enero");
+  });
+
+  it("en una clase con varias inversiones el aviso nombra y abre la que lo causa", async () => {
+    const onAddValue = vi.fn();
+    const cripto = classBridge("cripto", ["a-bin", "a-lemon"], {}, [
+      { aviso: "valor_viejo", activoId: "a-lemon", hoyFecha: "2026-10-15", sinValuar: money(0) },
+    ]);
+    renderWithProviders(
+      <InvestmentClassSection clases={[cripto]} total={bridge()} assets={[BINANCE, LEMON]} currency="ARS" desde="2026-01-01" onEditAsset={vi.fn()} onAddValue={onAddValue} />,
+    );
+    await userEvent.click(screen.getByRole("button", { name: "Lemon: último valor 15 de octubre" }));
+    expect(onAddValue).toHaveBeenCalledWith("a-lemon");
   });
 
   it("en el celular muestra una tarjeta por clase", () => {
