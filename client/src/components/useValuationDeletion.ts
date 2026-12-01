@@ -4,6 +4,7 @@ import type { ValuationRow } from "../investmentForms.js";
 
 export interface ValuationDeletionState {
   pending: ValuationRow | null;
+  deleting: boolean;
   error: Error | null;
   askDelete: (fecha: string) => void;
   cancelDelete: () => void;
@@ -17,7 +18,7 @@ export const useValuationDeletion = (
   onDeleted: (borrada: ValuationRow) => void,
 ): ValuationDeletionState => {
   const [pendingFecha, setPendingFecha] = useState<string | null>(null);
-  const { mutate, reset, error } = useDeleteAssetValuation();
+  const { mutate, reset, isPending: deleting, error } = useDeleteAssetValuation();
   const pending = rows.find(({ fecha }) => fecha === pendingFecha) ?? null;
 
   const askDelete = (fecha: string) => setPendingFecha(fecha);
@@ -28,5 +29,5 @@ export const useValuationDeletion = (
     setPendingFecha(null);
   };
 
-  return { pending, error, askDelete, cancelDelete, confirmDelete, reset };
+  return { pending, deleting, error, askDelete, cancelDelete, confirmDelete, reset };
 };

@@ -13,6 +13,7 @@ export interface InvestmentValueSheetState {
   corrigiendo: string | null;
   pending: ValuationRow | null;
   saving: boolean;
+  deleting: boolean;
   error: Error | null;
   setFecha: (fecha: string) => void;
   setValor: (valor: string) => void;
@@ -37,7 +38,7 @@ export const useInvestmentValueSheet = (
   } = useInvestmentValueForm(assets, today, assetId);
   const { mutate, reset: resetSave, isPending: saving, error: saveError } = useUpdateManualAsset();
   const {
-    pending, error: deleteError, askDelete, cancelDelete, confirmDelete, reset: resetDelete,
+    pending, deleting, error: deleteError, askDelete, cancelDelete, confirmDelete, reset: resetDelete,
   } = useValuationDeletion(draft.assetId, valuaciones, forgetValuation);
 
   const startingFresh = <Args extends unknown[]>(action: (...args: Args) => void) => (...args: Args) => {
@@ -50,7 +51,7 @@ export const useInvestmentValueSheet = (
   };
 
   return {
-    draft, options, currency, request, valuaciones, corrigiendo, pending, saving,
+    draft, options, currency, request, valuaciones, corrigiendo, pending, saving, deleting,
     error: saveError ?? deleteError,
     setFecha,
     setValor,

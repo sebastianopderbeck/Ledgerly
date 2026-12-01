@@ -31,11 +31,12 @@ const VALUATION_ROW_SX = { pr: 11 };
 interface ValuationListProps {
   rows: ValuationRow[];
   currency: Currency;
+  deleting: boolean;
   onCorrect: (fecha: string) => void;
   onDelete: (fecha: string) => void;
 }
 
-const ValuationList = ({ rows, currency, onCorrect, onDelete }: ValuationListProps) => {
+const ValuationList = ({ rows, currency, deleting, onCorrect, onDelete }: ValuationListProps) => {
   const items = rows.map(({ fecha, monto, borrable }) => (
     <ListItem
       key={fecha}
@@ -47,7 +48,12 @@ const ValuationList = ({ rows, currency, onCorrect, onDelete }: ValuationListPro
             <EditOutlinedIcon />
           </IconButton>
           {borrable && (
-            <IconButton aria-label={`borrar valor del ${fecha}`} onClick={() => onDelete(fecha)} sx={iconTapTargetSx}>
+            <IconButton
+              aria-label={`borrar valor del ${fecha}`}
+              disabled={deleting}
+              onClick={() => onDelete(fecha)}
+              sx={iconTapTargetSx}
+            >
               <DeleteOutlineIcon />
             </IconButton>
           )}
@@ -68,7 +74,7 @@ const ValuationList = ({ rows, currency, onCorrect, onDelete }: ValuationListPro
 
 const ValueForm = ({ assets, assetId, today, onDone }: ValueFormProps) => {
   const {
-    draft, options, currency, request, valuaciones, corrigiendo, pending, saving, error, setFecha, setValor,
+    draft, options, currency, request, valuaciones, corrigiendo, pending, saving, deleting, error, setFecha, setValor,
     selectAsset, correct, cancelCorrection, save, askDelete, cancelDelete, confirmDelete,
   } = useInvestmentValueSheet(assets, today, assetId, onDone);
   const valorRef = useRef<HTMLInputElement>(null);
@@ -86,7 +92,7 @@ const ValueForm = ({ assets, assetId, today, onDone }: ValueFormProps) => {
   );
   const errorAlert = error && <Alert severity="error">{error.message}</Alert>;
   const list = valuaciones.length > 0 && (
-    <ValuationList rows={valuaciones} currency={currency} onCorrect={correctAndFocus} onDelete={askDelete} />
+    <ValuationList rows={valuaciones} currency={currency} deleting={deleting} onCorrect={correctAndFocus} onDelete={askDelete} />
   );
   const deleteMessage = pending ? deleteValuationMessage(pending, currency) : "";
 

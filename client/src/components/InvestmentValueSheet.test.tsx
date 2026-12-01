@@ -213,4 +213,14 @@ describe("InvestmentValueSheet", () => {
     expect(within(sheet).queryByText("Falló el guardado")).not.toBeInTheDocument();
   });
 
+  it("mientras se borra un valor no se puede borrar otro", async () => {
+    let finish: (response: Response) => void = () => undefined;
+    vi.stubGlobal("fetch", vi.fn(() => new Promise<Response>((resolve) => { finish = resolve; })));
+    renderWithProviders(<InvestmentValueSheet open assets={[BONOS, BINANCE]} assetId="a-bonos" today={TODAY} onClose={vi.fn()} />);
+    await confirmDelete("2026-01-01");
+    const sheet = await screen.findByRole("dialog", { name: "Anotar valor" });
+    expect(within(sheet).getByRole("button", { name: "borrar valor del 2026-11-30" })).toBeDisabled();
+    finish(new Response(JSON.stringify(BONOS), { status: 200, headers: { "Content-Type": "application/json" } }));
+    await waitFor(() => expect(within(sheet).getByRole("button", { name: "borrar valor del 2026-11-30" })).toBeEnabled());
+  });
 });
