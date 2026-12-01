@@ -53,7 +53,17 @@ describe("icloudSourceSetup", () => {
     expect(d.readPassword).toHaveBeenCalledWith(USER);
     expect(d.open).toHaveBeenCalledWith({
       user: USER, password: "clave-app-sintetica", mailboxes: ["INBOX"], since: new Date(NOW.getTime() - 90 * 86_400_000),
+      selfAddresses: [USER],
     });
+  });
+});
+
+describe("icloudSourceSetup (remitentes propios)", () => {
+  it("abre el cliente con tu dirección de iCloud y la del owner como remitentes propios", async () => {
+    const d = deps(true);
+    const setup = await icloudSourceSetup({ ICLOUD_USER: USER, OWNER_EMAIL: "Owner@Example.com" }, d);
+    await setup.openClient?.();
+    expect(d.open).toHaveBeenCalledWith(expect.objectContaining({ selfAddresses: [USER, "owner@example.com"] }));
   });
 });
 

@@ -198,6 +198,9 @@ Diseño: `docs/superpowers/specs/2026-10-05-importacion-icloud-design.md`.
    (`@enviocertificado.com`) (únicamente `go.certisend.com/coupon/<id>` y su conversión
    en `html2pdf.certisend.com`; los links de seguimiento nunca se abren). La carpeta donde caen
    esos mails tiene que estar en `ICLOUD_MAILBOXES`, por ejemplo `ICLOUD_MAILBOXES=INBOX,Auto`.
+   Las capturas del cupón del crédito (JPG o PNG) que te mandás por mail también se importan, pero
+   solo de los mails cuyo remitente es `ICLOUD_USER` u `OWNER_EMAIL` (una cuenta sin dominio cuenta
+   como `@icloud.com`). Desde otro alias (`@me.com`, `@mac.com` o un dominio propio) no se leen.
 4. Reiniciar `bun run dev` → Importar → **Buscar en iCloud**.
 5. Producción: cargar en Vercel `ICLOUD_USER`, `ICLOUD_APP_PASSWORD` (la contraseña de app) y, si
    hacen falta, `ICLOUD_SINCE` e `ICLOUD_MAILBOXES`, más `MAIL_SYNC_DAYS=25-5`, y redeployar. La

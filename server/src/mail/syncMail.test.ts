@@ -6,7 +6,9 @@ import { FAKE_RECEIVED_AT, fakeMailClient, fakePdfBytes, pdfPart } from "../test
 import { GmailApiError, GmailAuthError } from "../gmail/gmailClient.js";
 import { MailAttachmentModel, MailSyncRunModel } from "../db/models.js";
 import {
-  EncryptedPdfError, InvalidAutoCouponError, InvalidCouponError, InvalidPayslipError, InvalidStatementDatesError, NoTransactionsError, UnsupportedFormatError,
+  CouponImageMismatchError, CouponImageTotalsError, EncryptedPdfError, ImageTooLargeError, InvalidAutoCouponError, InvalidCouponError,
+  InvalidPayslipError, InvalidStatementDatesError, MissingPreviousCouponError, NoTransactionsError, OcrFailedError, OcrUnavailableError,
+  UnreadableImageError, UnrecognizedCouponImageError, UnsupportedFormatError,
 } from "../ingestion/errors.js";
 import { MAX_PDF_BYTES, type ImportPdfInput, type ImportPdfOutcome } from "../import/importPdf.js";
 import type { MailClient } from "./mailClient.js";
@@ -37,6 +39,22 @@ const statementOutcome = (status: "imported" | "duplicate", id: string): ImportP
   file: {
     id, kind: "statement", fileName: "resumen-sintetico.pdf", uploadedAt: "2026-09-28T12:00:00.000Z",
     documentDate: "2026-09-25", description: "Visa Signature ****1234 · 3 movimientos", needsReview: false,
+  },
+});
+
+const couponOutcome = (status: "imported" | "duplicate", id: string): ImportPdfOutcome => ({
+  result: {
+    kind: "coupon",
+    status,
+    coupon: {
+      id, prestamoNro: "000000001", cuotaNro: 7, fechaDebito: "2026-11-17", capital: 1000, intereses: 500, seguroIncendio: 100,
+      totalDebitado: 1600, cuotaPuraUva: 1.5, cotizacionUva: 1000, capitalUva: 1, interesUva: 0.5, tea: 5, tna: 4.9, cft: 6,
+      tipoCambioUsd: null, tipoCambioSource: null, totalUsd: null,
+    },
+  },
+  file: {
+    id, kind: "coupon", fileName: "captura-sintetica.png", uploadedAt: "2026-11-17T12:00:00.000Z",
+    documentDate: "2026-11-17", description: "Cuota 7", needsReview: false,
   },
 });
 
@@ -94,6 +112,28 @@ describe("classifyImportError", () => {
     expect(classifyImportError(new InvalidCouponError())).toMatchObject({ outcome: "skipped", kind: "coupon" });
     expect(classifyImportError(new InvalidAutoCouponError())).toMatchObject({ outcome: "skipped", kind: "auto" });
     expect(classifyImportError(new InvalidPayslipError())).toMatchObject({ outcome: "skipped", kind: "payslip" });
+  });
+
+  it("una captura reconocida que no cierra guarda el tipo cupón", () => {
+    expect(classifyImportError(new CouponImageTotalsError())).toMatchObject({ outcome: "skipped", kind: "coupon" });
+    expect(classifyImportError(new CouponImageMismatchError())).toMatchObject({ outcome: "skipped", kind: "coupon" });
+    expect(classifyImportError(new MissingPreviousCouponError())).toMatchObject({ outcome: "skipped", kind: "coupon" });
+    expect(classifyImportError(new UnrecognizedCouponImageError()))
+      .toEqual({ outcome: "skipped", detail: "No se reconoció la captura del cupón", kind: null });
+  });
+
+  it("una imagen dañada o demasiado grande es omitida para no releerla", () => {
+    expect(classifyImportError(new UnreadableImageError()))
+      .toEqual({ outcome: "skipped", detail: "La imagen está dañada o no se puede leer", kind: null });
+    expect(classifyImportError(new ImageTooLargeError()))
+      .toEqual({ outcome: "skipped", detail: "La imagen es demasiado grande para leerla", kind: null });
+  });
+
+  it("un OCR que no anduvo es fallido para reintentarlo", () => {
+    expect(classifyImportError(new OcrFailedError()))
+      .toEqual({ outcome: "failed", detail: "No se pudo leer el texto de la imagen", kind: null });
+    expect(classifyImportError(new OcrUnavailableError()))
+      .toEqual({ outcome: "failed", detail: "La lectura de imágenes sólo funciona en macOS", kind: null });
   });
 
   it("cualquier otro error es fallido, con su mensaje o «Error inesperado»", () => {
@@ -180,6 +220,51 @@ describe("syncMail", () => {
     client.getMessage.mockClear();
     await syncMail({ ...gmail(client), trigger: "manual", importPdf: importByName({}) });
     expect(client.getMessage).not.toHaveBeenCalled();
+  });
+
+  it("una captura se importa con el importador de imágenes y un PDF con el de PDF", async () => {
+    const client = fakeMailClient([
+      { id: "msg-1", pdfParts: [pdfPart("1", "resumen-sintetico.pdf")], imageParts: [pdfPart("2", "captura-sintetica.png")] },
+    ]);
+    const importPdf = importByName({ "resumen-sintetico.pdf": statementOutcome("imported", "stmt-1") });
+    const importImage = importByName({ "captura-sintetica.png": couponOutcome("imported", "cup-1") });
+    const run = await syncMail({ ...icloud(client), trigger: "manual", importPdf, importImage });
+    expect(summaryOf(run.items)).toEqual([
+      { fileName: "resumen-sintetico.pdf", outcome: "imported", kind: "statement", documentId: "stmt-1" },
+      { fileName: "captura-sintetica.png", outcome: "imported", kind: "coupon", documentId: "cup-1" },
+    ]);
+    expect(importPdf).toHaveBeenCalledOnce();
+    expect(importImage).toHaveBeenCalledWith({ userId: USER_ID, data: fakePdfBytes("msg-1", "2"), fileName: "captura-sintetica.png" });
+  });
+
+  it("una imagen que no es un cupón queda omitida con el motivo y no se relee", async () => {
+    const client = fakeMailClient([{ id: "msg-1", pdfParts: [], imageParts: [pdfPart("2", "foto.jpg")] }]);
+    const importImage = importByName({ "foto.jpg": new UnrecognizedCouponImageError() });
+    const run = await syncMail({ ...icloud(client), trigger: "manual", importPdf: importByName({}), importImage });
+    expect(run.items).toMatchObject([{ fileName: "foto.jpg", outcome: "skipped", detail: "No se reconoció la captura del cupón", kind: null }]);
+    client.getMessage.mockClear();
+    await syncMail({ ...icloud(client), trigger: "job", importPdf: importByName({}), importImage });
+    expect(client.getMessage).not.toHaveBeenCalled();
+  });
+
+  it("si el OCR falla la captura queda fallida y la próxima corrida la importa", async () => {
+    const client = fakeMailClient([{ id: "msg-1", pdfParts: [], imageParts: [pdfPart("2", "captura-sintetica.png")] }]);
+    const importImage = vi.fn<(input: ImportPdfInput) => Promise<ImportPdfOutcome>>()
+      .mockRejectedValueOnce(new OcrFailedError())
+      .mockResolvedValueOnce(couponOutcome("imported", "cup-1"));
+    const first = await syncMail({ ...icloud(client), trigger: "job", importPdf: importByName({}), importImage });
+    expect(first.items).toMatchObject([{ outcome: "failed", detail: "No se pudo leer el texto de la imagen" }]);
+    const second = await syncMail({ ...icloud(client), trigger: "job", importPdf: importByName({}), importImage });
+    expect(second.items).toMatchObject([{ outcome: "imported", kind: "coupon", documentId: "cup-1" }]);
+  });
+
+  it("una captura de más de 15 MB queda omitida sin bajarla", async () => {
+    const client = fakeMailClient([{ id: "msg-1", pdfParts: [], imageParts: [pdfPart("2", "grande.png", MAX_PDF_BYTES + 1)] }]);
+    const importImage = importByName({});
+    const run = await syncMail({ ...icloud(client), trigger: "manual", importPdf: importByName({}), importImage });
+    expect(run.items).toMatchObject([{ fileName: "grande.png", outcome: "skipped", detail: "Supera el máximo de 15 MB" }]);
+    expect(client.downloadPart).not.toHaveBeenCalled();
+    expect(importImage).not.toHaveBeenCalled();
   });
 
   it("un PDF con contraseña queda omitido con el motivo", async () => {

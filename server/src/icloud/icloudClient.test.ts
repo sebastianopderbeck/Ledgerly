@@ -2,7 +2,7 @@ import { describe, it, expect, vi, afterEach } from "vitest";
 import { Readable } from "node:stream";
 import type { FetchMessageObject, MessageStructureObject } from "imapflow";
 import {
-  collectImapPdfParts, createImapFlow, imapMessageId, newestFirst, openIcloudClient,
+  collectImapImageParts, collectImapPdfParts, createImapFlow, imapMessageId, newestFirst, openIcloudClient,
   type IcloudCandidate, type ImapSession,
 } from "./icloudClient.js";
 import { isCertisendSender } from "./certisend.js";
@@ -20,6 +20,9 @@ interface FakeMailbox {
 
 const pdfNode = (part: string, filename: string, size = 2048): MessageStructureObject => ({
   part, type: "application/pdf", disposition: "attachment", dispositionParameters: { filename }, size,
+});
+const imageNode = (part: string, filename: string, type = "image/png", size = 4096): MessageStructureObject => ({
+  part, type, disposition: "inline", dispositionParameters: { filename }, size,
 });
 const htmlNode = (part: string): MessageStructureObject => ({ part, type: "text/html", size: 900 });
 const textNode = (part: string): MessageStructureObject => ({ part, type: "text/plain", size: 120 });
@@ -77,7 +80,9 @@ const open = (mailboxes: Record<string, FakeMailbox>, { names = Object.keys(mail
   const session = fakeSession(mailboxes);
   prepare(session);
   const createSession = vi.fn(() => session);
-  const client = openIcloudClient({ user: USER, password: PASSWORD, mailboxes: names, since: SINCE, createSession });
+  const client = openIcloudClient({
+    user: USER, password: PASSWORD, mailboxes: names, since: SINCE, selfAddresses: [USER], createSession,
+  });
   return { session, createSession, client };
 };
 
@@ -96,6 +101,13 @@ const LINK_AJENO = message(
 );
 const PLAN_AUTO_CON_PDF = message(
   22, "2026-10-03T07:00:00.000Z", multipart(htmlNode("1"), pdfNode("2", "adjunto.pdf")), "<plan-auto-pdf@banco.example>", "cuotas@enviocertificado.com",
+);
+const CAPTURA_PROPIA = message(
+  31, "2026-11-17T20:00:00.000Z", multipart(textNode("1"), imageNode("2", "IMG_0001.PNG")), "<captura@icloud.example>", USER,
+);
+const FOTOS_AJENAS = message(
+  32, "2026-11-18T20:00:00.000Z", multipart(htmlNode("1"), imageNode("2", "promo.jpg", "image/jpeg")), "<fotos@tienda.example>",
+  "promo@tienda.example",
 );
 const CUPON = message(
   3, "2026-09-10T08:00:00.000Z", { type: "application/pdf", parameters: { name: "cupon.pdf" }, size: 2048 }, "<cupon@banco.example>",
@@ -128,6 +140,31 @@ describe("collectImapPdfParts", () => {
   });
 });
 
+describe("collectImapImageParts", () => {
+  it("encuentra PNG y JPG por tipo o por nombre, en cualquier nivel, y deja afuera PDFs y HTML", () => {
+    const structure = multipart(
+      htmlNode("1"),
+      pdfNode("2", "cupon.pdf"),
+      imageNode("3", "IMG_0001.PNG"),
+      { part: "4", type: "application/octet-stream", parameters: { name: "captura.JPG" }, size: 900 },
+      { part: "5", type: "message/rfc822", childNodes: [textNode("5.1"), imageNode("5.2", "reenviada.jpeg", "image/jpeg")] },
+      { part: "6", type: "image/gif", dispositionParameters: { filename: "logo.gif" }, size: 10 },
+    );
+    expect(collectImapImageParts(structure)).toEqual([
+      { partId: "3", fileName: "IMG_0001.PNG", size: 4096 },
+      { partId: "4", fileName: "captura.JPG", size: 900 },
+      { partId: "5.2", fileName: "reenviada.jpeg", size: 4096 },
+    ]);
+  });
+
+  it("una imagen sin nombre recibe uno por su parte, con la extensión de su tipo", () => {
+    expect(collectImapImageParts(multipart({ part: "2", type: "IMAGE/PNG" })))
+      .toEqual([{ partId: "2", fileName: "imagen-2.png", size: 0 }]);
+    expect(collectImapImageParts(multipart({ part: "3", type: "image/heic" })))
+      .toEqual([{ partId: "3", fileName: "imagen-3.heic", size: 0 }]);
+  });
+});
+
 describe("isCertisendSender", () => {
   it("acepta solo el dominio exacto, sin importar mayúsculas", () => {
     expect(isCertisendSender("cuotas@enviocertificado.com")).toBe(true);
@@ -156,7 +193,7 @@ describe("imapMessageId", () => {
 
 describe("newestFirst", () => {
   const candidate = (id: string, receivedAt: string, mailbox = "INBOX"): IcloudCandidate =>
-    ({ id, mailbox, uid: 1, receivedAt, pdfParts: [] });
+    ({ id, mailbox, uid: 1, receivedAt, pdfParts: [], imageParts: [] });
 
   it("ordena del más nuevo al más viejo, saca repetidos y corta en el límite", () => {
     const result = newestFirst([
@@ -239,6 +276,57 @@ describe("openIcloudClient", () => {
     expect(pdfParts[0]).toEqual({ kind: "attachment", partId: "2", fileName: "adjunto.pdf", size: 2048, mailbox: "Auto", uid: 22 });
   });
 
+  it("un mail tuyo con una captura se lista y la imagen se baja por UID en su carpeta", async () => {
+    const { session, client } = open({ INBOX: { uidValidity: 5n, messages: [CAPTURA_PROPIA] } });
+    const mail = await client;
+    expect(await mail.listMessageIds(500)).toEqual(["captura@icloud.example"]);
+    const found = await mail.getMessage("captura@icloud.example");
+    expect(found.pdfParts).toEqual([]);
+    expect(found.imageParts).toEqual([
+      { kind: "attachment", partId: "2", fileName: "IMG_0001.PNG", size: 4096, mailbox: "INBOX", uid: 31 },
+    ]);
+    const bytes = await mail.downloadPart(found.id, found.imageParts[0]);
+    expect(new TextDecoder().decode(bytes)).toBe("pdf:31:2");
+    expect(session.download).toHaveBeenCalledWith("31", "2", { uid: true });
+  });
+
+  it("las imágenes de otros remitentes no se listan ni se bajan", async () => {
+    const { session, client } = open({ INBOX: { uidValidity: 5n, messages: [FOTOS_AJENAS] } });
+    expect(await (await client).listMessageIds(500)).toEqual([]);
+    expect(session.download).not.toHaveBeenCalled();
+  });
+
+  it("tu dirección cuenta como propia aunque cambien las mayúsculas", async () => {
+    const enMayusculas = message(
+      33, "2026-11-17T21:00:00.000Z", multipart(imageNode("2", "captura.png")), "<mayus@icloud.example>", ` ${USER.toUpperCase()} `,
+    );
+    const { client } = open({ INBOX: { uidValidity: 5n, messages: [enMayusculas] } });
+    expect(await (await client).listMessageIds(500)).toEqual(["mayus@icloud.example"]);
+  });
+
+  it("un mail tuyo con PDF y captura devuelve las dos partes", async () => {
+    const ambos = message(
+      34, "2026-11-17T22:00:00.000Z", multipart(pdfNode("2", "cupon.pdf"), imageNode("3", "captura.png")), "<ambos@icloud.example>", USER,
+    );
+    const { client } = open({ INBOX: { uidValidity: 5n, messages: [ambos] } });
+    const mail = await client;
+    await mail.listMessageIds(500);
+    const { pdfParts, imageParts } = await mail.getMessage("ambos@icloud.example");
+    expect(pdfParts.map(({ fileName }) => fileName)).toEqual(["cupon.pdf"]);
+    expect(imageParts.map(({ fileName }) => fileName)).toEqual(["captura.png"]);
+  });
+
+  it("un PDF de otro remitente se lista sin imágenes", async () => {
+    const pdfConFoto = message(
+      35, "2026-11-19T10:00:00.000Z", multipart(pdfNode("2", "resumen.pdf"), imageNode("3", "logo.png")), "<banco@banco.example>",
+      "avisos@banco.example",
+    );
+    const { client } = open({ INBOX: { uidValidity: 5n, messages: [pdfConFoto] } });
+    const mail = await client;
+    await mail.listMessageIds(500);
+    expect((await mail.getMessage("banco@banco.example")).imageParts).toEqual([]);
+  });
+
   it("las partes certisend se descargan con el fetch inyectado y sin abrir la carpeta", async () => {
     const pdf = new Uint8Array([37, 80, 68, 70]);
     const pageHtml = `<a href="https://html2pdf.certisend.com/convert/?key=k&amp;url=https://go.certisend.com/coupon_print/${COUPON_ID}">PDF</a>`;
@@ -247,7 +335,8 @@ describe("openIcloudClient", () => {
       .mockResolvedValueOnce(new Response(pdf, { status: 200, headers: { "content-type": "application/pdf" } }));
     const session = fakeSession({ Auto: { uidValidity: 8n, messages: [PLAN_AUTO], html: { 21: COUPON_LINK_HTML } } });
     const mail = await openIcloudClient({
-      user: USER, password: PASSWORD, mailboxes: ["Auto"], since: SINCE, createSession: () => session, certisend: { fetch: fetchMock },
+      user: USER, password: PASSWORD, mailboxes: ["Auto"], since: SINCE, selfAddresses: [USER], createSession: () => session,
+      certisend: { fetch: fetchMock },
     });
     await mail.listMessageIds(500);
     const found = await mail.getMessage("plan-auto@banco.example");
@@ -279,6 +368,7 @@ describe("openIcloudClient", () => {
     expect(found).toEqual({
       id: "cupon@banco.example", receivedAt: "2026-09-10T08:00:00.000Z",
       pdfParts: [{ kind: "attachment", partId: "1", fileName: "cupon.pdf", size: 2048, mailbox: "Bancos", uid: 3 }],
+      imageParts: [],
     });
     const bytes = await mail.downloadPart(found.id, found.pdfParts[0]);
     expect(new TextDecoder().decode(bytes)).toBe("pdf:3:1");

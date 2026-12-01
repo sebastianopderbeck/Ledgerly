@@ -143,6 +143,7 @@ describe("POST /api/mail/:source/sync", () => {
     expect(run.items).toMatchObject([{ fileName: "resumen-sintetico.pdf", outcome: "imported", kind: "statement" }]);
     expect(openIcloudClient).toHaveBeenCalledWith({
       user: ICLOUD_USER, password: "clave-app-sintetica", mailboxes: ["INBOX", "Bancos"], since: new Date(2026, 8, 1),
+      selfAddresses: [ICLOUD_USER],
     });
     expect(await StatementModel.countDocuments({ userId: auth.userId })).toBe(1);
     const [icloud, gmail] = await statuses();

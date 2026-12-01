@@ -7,7 +7,7 @@ import { missingGmailVars, readGmailConfig } from "./gmailConfig.js";
 export function gmailMailClient(client: GmailClient, query: string): MailClient<GmailPdfPart> {
   return {
     listMessageIds: (limit) => client.listMessageIds(query, limit),
-    getMessage: (id) => client.getMessage(id),
+    getMessage: async (id) => ({ ...(await client.getMessage(id)), imageParts: [] }),
     downloadPart: (messageId, part) => client.downloadPart(messageId, part),
     close: async () => undefined,
   };

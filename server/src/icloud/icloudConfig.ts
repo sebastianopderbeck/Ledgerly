@@ -1,3 +1,5 @@
+import { normalizeEmail } from "../auth/authConfig.js";
+
 export const ICLOUD_HOST = "imap.mail.me.com";
 export const ICLOUD_PORT = 993;
 export const ICLOUD_USER_VAR = "ICLOUD_USER";
@@ -48,6 +50,19 @@ export function readIcloudConfig(env: NodeJS.ProcessEnv): IcloudConfig | null {
     sinceInvalid: rawSince !== "" && since === null,
     mailboxes: parseIcloudMailboxes(valueOf(env, "ICLOUD_MAILBOXES")),
   };
+}
+
+export const OWNER_EMAIL_VAR = "OWNER_EMAIL";
+
+const ICLOUD_MAIL_DOMAIN = "icloud.com";
+
+const icloudAddressOf = (user: string): string => (user === "" || user.includes("@") ? user : `${user}@${ICLOUD_MAIL_DOMAIN}`);
+
+export function icloudSelfAddresses(env: NodeJS.ProcessEnv): string[] {
+  const addresses = [icloudAddressOf(valueOf(env, ICLOUD_USER_VAR)), valueOf(env, OWNER_EMAIL_VAR)]
+    .map(normalizeEmail)
+    .filter((address) => address !== "");
+  return [...new Set(addresses)];
 }
 
 export function icloudSearchSince({ since }: Pick<IcloudConfig, "since">, now: Date): Date {

@@ -2,11 +2,13 @@ import { Types } from "mongoose";
 import type { ImportedFileKind, MailSource, MailSyncOutcome, MailSyncRunDTO, MailSyncTrigger } from "@ledgerly/shared";
 import { MailAttachmentModel, MailSyncRunModel } from "../db/models.js";
 import {
-  IngestionError, InvalidAutoCouponError, InvalidCouponError, InvalidPayslipError, InvalidStatementDatesError, NoTransactionsError,
+  CouponImageMismatchError, CouponImageTotalsError, IngestionError, InvalidAutoCouponError, InvalidCouponError, InvalidPayslipError,
+  InvalidStatementDatesError, MissingPreviousCouponError, NoTransactionsError, OcrFailedError, OcrUnavailableError,
 } from "../ingestion/errors.js";
 import {
   importPdf as importPdfFile, MAX_PDF_BYTES, type ImportPdfInput, type ImportPdfOutcome,
 } from "../import/importPdf.js";
+import { importCouponImage } from "../import/importCouponImage.js";
 import type { MailClient, MailMessage, MailPdfPart, OpenMailClient } from "./mailClient.js";
 import { toMailSyncRunDTO } from "./mailMappers.js";
 
@@ -25,12 +27,15 @@ export interface MailLedgerEntry {
   outcome: MailSyncOutcome;
 }
 
+type ImportFile = (input: ImportPdfInput) => Promise<ImportPdfOutcome>;
+
 export interface SyncMailDeps {
   userId: Types.ObjectId;
   source: MailSource;
   openClient: OpenMailClient;
   trigger: MailSyncTrigger;
-  importPdf?: (input: ImportPdfInput) => Promise<ImportPdfOutcome>;
+  importPdf?: ImportFile;
+  importImage?: ImportFile;
   maxMessages?: number;
   now?: () => Date;
 }
@@ -58,7 +63,8 @@ interface ScanContext {
   source: MailSource;
   runId: Types.ObjectId;
   client: MailClient;
-  importPdf: (input: ImportPdfInput) => Promise<ImportPdfOutcome>;
+  importPdf: ImportFile;
+  importImage: ImportFile;
   now: () => Date;
 }
 
@@ -90,15 +96,24 @@ export function selectPendingMessages(ids: string[], ledger: MailLedgerEntry[], 
   return { batch: pending.slice(0, max), hasMore: pending.length > max };
 }
 
+const isRecognizedCouponError = (err: IngestionError): boolean =>
+  err instanceof InvalidCouponError
+  || err instanceof CouponImageTotalsError
+  || err instanceof CouponImageMismatchError
+  || err instanceof MissingPreviousCouponError;
+
+const isOcrOutage = (err: unknown): boolean => err instanceof OcrFailedError || err instanceof OcrUnavailableError;
+
 const recognizedKindOf = (err: IngestionError): ImportedFileKind | null => {
   if (err instanceof NoTransactionsError || err instanceof InvalidStatementDatesError) return "statement";
-  if (err instanceof InvalidCouponError) return "coupon";
+  if (isRecognizedCouponError(err)) return "coupon";
   if (err instanceof InvalidAutoCouponError) return "auto";
   if (err instanceof InvalidPayslipError) return "payslip";
   return null;
 };
 
 export function classifyImportError(err: unknown): ImportErrorOutcome {
+  if (isOcrOutage(err)) return { outcome: "failed", detail: errorMessage(err), kind: null };
   if (err instanceof IngestionError) return { outcome: "skipped", detail: err.message, kind: recognizedKindOf(err) };
   return { outcome: "failed", detail: errorMessage(err), kind: null };
 }
@@ -123,9 +138,9 @@ const recordPart = async (
   );
 };
 
-const importPart = async (ctx: RunContext, data: Uint8Array, fileName: string): Promise<PartResult> => {
+const importPart = async (importFile: ImportFile, ctx: RunContext, data: Uint8Array, fileName: string): Promise<PartResult> => {
   try {
-    const { result, file } = await ctx.importPdf({ userId: ctx.userId, data, fileName });
+    const { result, file } = await importFile({ userId: ctx.userId, data, fileName });
     return { outcome: result.status, kind: result.kind, documentId: file.id, detail: file.description };
   } catch (err) {
     return { ...classifyImportError(err), documentId: null };
@@ -141,21 +156,28 @@ const downloadPart = async (ctx: RunContext, message: MailMessage, part: MailPdf
   }
 };
 
-const processPart = async (ctx: RunContext, message: MailMessage, part: MailPdfPart): Promise<PartResult> => {
+const processPart = async (
+  importFile: ImportFile, ctx: RunContext, message: MailMessage, part: MailPdfPart,
+): Promise<PartResult> => {
   if (part.size > MAX_PDF_BYTES) return { outcome: "skipped", detail: TOO_BIG_DETAIL, ...NO_DOCUMENT };
   const data = await downloadPart(ctx, message, part);
-  return importPart(ctx, data, part.fileName);
+  return importPart(importFile, ctx, data, part.fileName);
+};
+
+const processParts = async (importFile: ImportFile, ctx: RunContext, message: MailMessage, parts: MailPdfPart[]): Promise<void> => {
+  for (const part of parts) {
+    if (ctx.settled.has(ledgerKey(message.id, part.partId))) continue;
+    await recordPart(ctx, message, part.partId, part.fileName, await processPart(importFile, ctx, message, part));
+  }
 };
 
 const processMessage = async (ctx: RunContext, message: MailMessage): Promise<void> => {
-  if (message.pdfParts.length === 0) {
+  if (message.pdfParts.length === 0 && message.imageParts.length === 0) {
     await recordPart(ctx, message, NO_PDF_PART_ID, NO_PDF_FILE_NAME, { outcome: "skipped", detail: NO_PDF_DETAIL, ...NO_DOCUMENT });
     return;
   }
-  for (const part of message.pdfParts) {
-    if (ctx.settled.has(ledgerKey(message.id, part.partId))) continue;
-    await recordPart(ctx, message, part.partId, part.fileName, await processPart(ctx, message, part));
-  }
+  await processParts(ctx.importPdf, ctx, message, message.pdfParts);
+  await processParts(ctx.importImage, ctx, message, message.imageParts);
 };
 
 const scanMailbox = async (scan: ScanContext, maxMessages: number, progress: RunProgress): Promise<void> => {
@@ -179,7 +201,8 @@ const itemsOf = (userId: Types.ObjectId, runId: Types.ObjectId) =>
   MailAttachmentModel.find({ userId, runId }).sort({ processedAt: 1, _id: 1 });
 
 export async function syncMail({
-  userId, source, openClient, trigger, importPdf = importPdfFile, maxMessages = MAIL_MAX_MESSAGES_PER_RUN, now = () => new Date(),
+  userId, source, openClient, trigger, importPdf = importPdfFile, importImage = importCouponImage,
+  maxMessages = MAIL_MAX_MESSAGES_PER_RUN, now = () => new Date(),
 }: SyncMailDeps): Promise<MailSyncRunDTO> {
   const runId = new Types.ObjectId();
   const startedAt = now();
@@ -187,7 +210,7 @@ export async function syncMail({
   let client: MailClient | null = null;
   try {
     client = await openClient();
-    await scanMailbox({ userId, source, runId, client, importPdf, now }, maxMessages, progress);
+    await scanMailbox({ userId, source, runId, client, importPdf, importImage, now }, maxMessages, progress);
   } catch (err) {
     progress.error = errorMessage(err);
   }
