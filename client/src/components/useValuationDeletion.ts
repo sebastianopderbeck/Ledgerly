@@ -8,6 +8,7 @@ export interface ValuationDeletionState {
   askDelete: (fecha: string) => void;
   cancelDelete: () => void;
   confirmDelete: () => void;
+  reset: () => void;
 }
 
 export const useValuationDeletion = (
@@ -16,7 +17,7 @@ export const useValuationDeletion = (
   onDeleted: (borrada: ValuationRow) => void,
 ): ValuationDeletionState => {
   const [pendingFecha, setPendingFecha] = useState<string | null>(null);
-  const { mutate, error } = useDeleteAssetValuation();
+  const { mutate, reset, error } = useDeleteAssetValuation();
   const pending = rows.find(({ fecha }) => fecha === pendingFecha) ?? null;
 
   const askDelete = (fecha: string) => setPendingFecha(fecha);
@@ -27,5 +28,5 @@ export const useValuationDeletion = (
     setPendingFecha(null);
   };
 
-  return { pending, error, askDelete, cancelDelete, confirmDelete };
+  return { pending, error, askDelete, cancelDelete, confirmDelete, reset };
 };

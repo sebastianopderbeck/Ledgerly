@@ -13,6 +13,18 @@ const respond = (status: number, body: unknown) => {
   })));
 };
 
+const respondByMethod = (responses: Record<string, [number, unknown]>) => {
+  vi.stubGlobal("fetch", vi.fn(async (_url: string, init?: RequestInit) => {
+    const [status, body] = responses[init?.method ?? "GET"] ?? [200, BONOS];
+    return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+  }));
+};
+
+const confirmDelete = async (fecha: string) => {
+  await userEvent.click(screen.getByRole("button", { name: `borrar valor del ${fecha}` }));
+  await userEvent.click(within(screen.getByRole("dialog", { name: "Borrar valor" })).getByRole("button", { name: "Borrar" }));
+};
+
 beforeEach(() => {
   vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify(BONOS), {
     status: 200, headers: { "Content-Type": "application/json" },
@@ -178,4 +190,27 @@ describe("InvestmentValueSheet", () => {
     await userEvent.click(within(sheet).getByRole("button", { name: "corregir valor del 2026-01-01" }));
     expect(within(sheet).getByRole("textbox", { name: "Valor en pesos" })).toHaveFocus();
   });
+
+  it("el error de un borrado se va al elegir otra inversión", async () => {
+    respond(500, { error: "Falló el borrado" });
+    renderWithProviders(<InvestmentValueSheet open assets={[BONOS, BINANCE]} assetId="a-bonos" today={TODAY} onClose={vi.fn()} />);
+    await confirmDelete("2026-01-01");
+    const sheet = await screen.findByRole("dialog", { name: "Anotar valor" });
+    expect(await within(sheet).findByText("Falló el borrado")).toBeInTheDocument();
+    await userEvent.click(within(sheet).getByRole("combobox", { name: "Inversión" }));
+    await userEvent.click(await screen.findByRole("option", { name: "Binance · Cripto · USD" }));
+    expect(within(sheet).queryByText("Falló el borrado")).not.toBeInTheDocument();
+  });
+
+  it("muestra el error del último intento y no el de uno anterior", async () => {
+    respondByMethod({ PATCH: [500, { error: "Falló el guardado" }], DELETE: [500, { error: "Falló el borrado" }] });
+    renderWithProviders(<InvestmentValueSheet open assets={[BONOS, BINANCE]} assetId="a-bonos" today={TODAY} onClose={vi.fn()} />);
+    await userEvent.click(screen.getByRole("button", { name: "Guardar" }));
+    expect(await screen.findByText("Falló el guardado")).toBeInTheDocument();
+    await confirmDelete("2026-01-01");
+    const sheet = await screen.findByRole("dialog", { name: "Anotar valor" });
+    expect(await within(sheet).findByText("Falló el borrado")).toBeInTheDocument();
+    expect(within(sheet).queryByText("Falló el guardado")).not.toBeInTheDocument();
+  });
+
 });

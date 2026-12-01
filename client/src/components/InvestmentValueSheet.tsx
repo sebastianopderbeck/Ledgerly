@@ -3,15 +3,13 @@ import { Alert, Box, Button, IconButton, List, ListItem, ListItemText, TextField
 import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
 import EditOutlinedIcon from "@mui/icons-material/EditOutlined";
 import type { Currency, ManualAssetDTO } from "@ledgerly/shared";
-import { useUpdateManualAsset } from "../api/hooks.js";
 import { formatMoney } from "../format.js";
 import { VALUE_LABELS, correctionTitle, deleteValuationMessage, type ValuationRow } from "../investmentForms.js";
 import { ConfirmDialog } from "./ConfirmDialog.js";
 import { InvestmentAssetSelect } from "./InvestmentAssetSelect.js";
 import { ResponsiveSheet } from "./ResponsiveSheet.js";
 import { iconTapTargetSx, tapTargetSx } from "./tapTarget.js";
-import { useInvestmentValueForm } from "./useInvestmentValueForm.js";
-import { useValuationDeletion } from "./useValuationDeletion.js";
+import { useInvestmentValueSheet } from "./useInvestmentValueSheet.js";
 
 interface InvestmentValueSheetProps {
   open: boolean;
@@ -70,22 +68,15 @@ const ValuationList = ({ rows, currency, onCorrect, onDelete }: ValuationListPro
 
 const ValueForm = ({ assets, assetId, today, onDone }: ValueFormProps) => {
   const {
-    draft, options, currency, request, valuaciones, corrigiendo, setAssetId, setFecha, setValor, startCorrection,
-    cancelCorrection, forgetValuation,
-  } = useInvestmentValueForm(assets, today, assetId);
-  const { mutate, isPending, error } = useUpdateManualAsset();
-  const {
-    pending, error: deleteError, askDelete, cancelDelete, confirmDelete,
-  } = useValuationDeletion(draft.assetId, valuaciones, forgetValuation);
+    draft, options, currency, request, valuaciones, corrigiendo, pending, saving, error, setFecha, setValor,
+    selectAsset, correct, cancelCorrection, save, askDelete, cancelDelete, confirmDelete,
+  } = useInvestmentValueSheet(assets, today, assetId, onDone);
   const valorRef = useRef<HTMLInputElement>(null);
 
   const changeFecha = (event: ChangeEvent<HTMLInputElement>) => setFecha(event.target.value);
   const changeValor = (event: ChangeEvent<HTMLInputElement>) => setValor(event.target.value);
-  const save = () => {
-    if (request) mutate(request, { onSuccess: onDone });
-  };
-  const correct = (fecha: string) => {
-    startCorrection(fecha);
+  const correctAndFocus = (fecha: string) => {
+    correct(fecha);
     valorRef.current?.focus();
   };
 
@@ -93,16 +84,15 @@ const ValueForm = ({ assets, assetId, today, onDone }: ValueFormProps) => {
   const cancelButton = corrigiendo && (
     <Button fullWidth variant="outlined" onClick={cancelCorrection} sx={tapTargetSx}>Cancelar</Button>
   );
-  const saveOrDeleteError = error ?? deleteError;
-  const errorAlert = saveOrDeleteError && <Alert severity="error">{saveOrDeleteError.message}</Alert>;
+  const errorAlert = error && <Alert severity="error">{error.message}</Alert>;
   const list = valuaciones.length > 0 && (
-    <ValuationList rows={valuaciones} currency={currency} onCorrect={correct} onDelete={askDelete} />
+    <ValuationList rows={valuaciones} currency={currency} onCorrect={correctAndFocus} onDelete={askDelete} />
   );
   const deleteMessage = pending ? deleteValuationMessage(pending, currency) : "";
 
   return (
     <Box sx={{ display: "grid", gap: 2, pt: 1 }}>
-      <InvestmentAssetSelect value={draft.assetId} options={options} onChange={setAssetId} />
+      <InvestmentAssetSelect value={draft.assetId} options={options} onChange={selectAsset} />
       {correctionHeading}
       <TextField
         type="date"
@@ -124,7 +114,7 @@ const ValueForm = ({ assets, assetId, today, onDone }: ValueFormProps) => {
       {errorAlert}
       <Box sx={{ display: "flex", gap: 1 }}>
         {cancelButton}
-        <Button fullWidth variant="contained" disabled={!request || isPending} onClick={save} sx={tapTargetSx}>
+        <Button fullWidth variant="contained" disabled={!request || saving} onClick={save} sx={tapTargetSx}>
           Guardar
         </Button>
       </Box>
