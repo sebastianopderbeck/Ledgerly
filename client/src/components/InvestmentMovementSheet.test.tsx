@@ -209,4 +209,13 @@ describe("InvestmentMovementSheet", () => {
     finish(new Response(JSON.stringify(CON_RETIRO), { status: 200, headers: { "Content-Type": "application/json" } }));
     await waitFor(() => expect(within(sheet).getByRole("button", { name: "borrar retiro del 2026-11-10" })).toBeEnabled());
   });
+
+  it("corregir otro movimiento mientras se borra no rehabilita los tachitos", async () => {
+    vi.stubGlobal("fetch", vi.fn(() => new Promise<Response>(() => undefined)));
+    setup([CON_RETIRO, BINANCE], "a-bonos");
+    await confirmDelete("borrar aporte del 2026-06-10");
+    const sheet = await reopenedSheet();
+    await userEvent.click(within(sheet).getByRole("button", { name: "corregir retiro del 2026-11-10" }));
+    expect(within(sheet).getByRole("button", { name: "borrar retiro del 2026-11-10" })).toBeDisabled();
+  });
 });

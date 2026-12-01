@@ -45,9 +45,9 @@ export const useInvestmentMovementSheet = (
   } = useMovementDeletion(draft.assetId, movimientos, forgetMovement);
 
   const startingFresh = <Args extends unknown[]>(action: (...args: Args) => void) => (...args: Args) => {
-    resetAdd();
-    resetUpdate();
-    resetDelete();
+    if (!adding) resetAdd();
+    if (!updating) resetUpdate();
+    if (!deleting) resetDelete();
     action(...args);
   };
   const saveRequest = () => {

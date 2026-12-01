@@ -223,4 +223,13 @@ describe("InvestmentValueSheet", () => {
     finish(new Response(JSON.stringify(BONOS), { status: 200, headers: { "Content-Type": "application/json" } }));
     await waitFor(() => expect(within(sheet).getByRole("button", { name: "borrar valor del 2026-11-30" })).toBeEnabled());
   });
+
+  it("corregir otro valor mientras se borra no rehabilita los tachitos", async () => {
+    vi.stubGlobal("fetch", vi.fn(() => new Promise<Response>(() => undefined)));
+    renderWithProviders(<InvestmentValueSheet open assets={[BONOS, BINANCE]} assetId="a-bonos" today={TODAY} onClose={vi.fn()} />);
+    await confirmDelete("2026-01-01");
+    const sheet = await screen.findByRole("dialog", { name: "Anotar valor" });
+    await userEvent.click(within(sheet).getByRole("button", { name: "corregir valor del 2026-11-30" }));
+    expect(within(sheet).getByRole("button", { name: "borrar valor del 2026-11-30" })).toBeDisabled();
+  });
 });

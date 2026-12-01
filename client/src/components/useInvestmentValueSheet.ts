@@ -42,8 +42,8 @@ export const useInvestmentValueSheet = (
   } = useValuationDeletion(draft.assetId, valuaciones, forgetValuation);
 
   const startingFresh = <Args extends unknown[]>(action: (...args: Args) => void) => (...args: Args) => {
-    resetSave();
-    resetDelete();
+    if (!saving) resetSave();
+    if (!deleting) resetDelete();
     action(...args);
   };
   const saveRequest = () => {
