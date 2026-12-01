@@ -137,6 +137,7 @@ import {
   inboxRuleResultDtoSchema, installmentPurchaseDtoSchema, isoDateSchema, mailSourceStatusDtoSchema, mailNoticeDtoSchema, mailSyncRunDtoSchema, meDtoSchema,
   MANUAL_ASSET_TYPE_LABELS, manualAssetCreateSchema, manualAssetTypeSchema, manualAssetUpdateSchema,
   manualSubscriptionInputSchema, netWorthDtoSchema,
+  INVESTMENT_CLASS_LABELS, investmentMovementCreateSchema, investmentsDtoSchema,
   statementReviewDtoSchema, statementReviewKeysDtoSchema, statementReviewPatchSchema, subscriptionCadenceInputSchema,
   subscriptionsReportDtoSchema, uncategorizedInboxDtoSchema,
 } from "./dtos.js";
@@ -341,11 +342,65 @@ describe("manualAssetCreateSchema", () => {
   });
 });
 
+describe("manualAssetCreateSchema con inversiones", () => {
+  const inversion = { nombre: "Binance", tipo: "inversion", moneda: "USD", clase: "cripto", valuacion: { fecha: "2026-01-01", monto: 2000 } };
+
+  it("una inversión exige clase y los demás tipos no la aceptan", () => {
+    expect(manualAssetCreateSchema.safeParse(inversion).success).toBe(true);
+    expect(manualAssetCreateSchema.safeParse({ ...inversion, clase: undefined }).success).toBe(false);
+    expect(manualAssetCreateSchema.safeParse({ ...inversion, tipo: "ahorro" }).success).toBe(false);
+  });
+
+  it("aporteInicial solo con inversión y monto positivo", () => {
+    expect(manualAssetCreateSchema.safeParse({ ...inversion, aporteInicial: true }).success).toBe(true);
+    expect(manualAssetCreateSchema.safeParse({ ...inversion, aporteInicial: true, valuacion: { fecha: "2026-01-01", monto: 0 } }).success).toBe(false);
+    expect(manualAssetCreateSchema.safeParse({ nombre: "Caja", tipo: "ahorro", moneda: "ARS", aporteInicial: true, valuacion: { fecha: "2026-01-01", monto: 1 } }).success).toBe(false);
+  });
+});
+
+describe("investmentMovementCreateSchema", () => {
+  it("pide monto positivo, fecha válida y nada extra", () => {
+    expect(investmentMovementCreateSchema.parse({ fecha: "2026-06-10", tipo: "aporte", monto: 500, valor: 3500 }).valor).toBe(3500);
+    expect(investmentMovementCreateSchema.safeParse({ fecha: "2026-06-10", tipo: "aporte", monto: 0 }).success).toBe(false);
+    expect(investmentMovementCreateSchema.safeParse({ fecha: "2026-02-30", tipo: "retiro", monto: 1 }).success).toBe(false);
+    expect(investmentMovementCreateSchema.safeParse({ fecha: "2026-06-10", tipo: "compra", monto: 1 }).success).toBe(false);
+    expect(investmentMovementCreateSchema.safeParse({ fecha: "2026-06-10", tipo: "aporte", monto: 1, extra: 1 }).success).toBe(false);
+  });
+});
+
+describe("investmentsDtoSchema", () => {
+  const money = { ars: 1, usd: 1 };
+  const bridge = {
+    inicio: money, inicioFecha: "2026-01-01", aportes: money, retiros: money, aporteNeto: money, hoy: money,
+    hoyFecha: "2026-11-30", ganancia: money, rendimiento: { ars: 0.2, usd: null }, sinValuar: money,
+    aportesPorMes: [{ mes: "2026-06", ars: 1 }], avisos: ["aportes_sin_valor"],
+  };
+
+  it("acepta el puente por clase con los activos", () => {
+    const dto = {
+      desde: "2026-01-01", hasta: "2026-12-01", mep: { fecha: "2026-11-28", valor: 1650 }, total: bridge,
+      clases: [{ ...bridge, clase: null, activoIds: ["a"] }],
+      activos: [{ id: "a", nombre: "Vieja", tipo: "inversion", moneda: "ARS", clase: null, movimientos: [], valuaciones: [] }],
+    };
+    expect(investmentsDtoSchema.safeParse(dto).success).toBe(true);
+    expect(investmentsDtoSchema.safeParse({ ...dto, total: { ...bridge, avisos: ["otro"] } }).success).toBe(false);
+  });
+});
+
+it("las etiquetas de clase cubren todas las clases", () => {
+  expect(INVESTMENT_CLASS_LABELS).toEqual({ bonos: "Bonos", acciones: "Acciones", cripto: "Cripto" });
+});
+
 describe("manualAssetUpdateSchema", () => {
   it("acepta cambios parciales y rechaza la moneda", () => {
     expect(manualAssetUpdateSchema.parse({ nombre: "Cuenta sueldo" })).toEqual({ nombre: "Cuenta sueldo" });
     expect(manualAssetUpdateSchema.parse({})).toEqual({});
     expect(manualAssetUpdateSchema.safeParse({ moneda: "USD" }).success).toBe(false);
+  });
+
+  it("acepta una clase válida", () => {
+    expect(manualAssetUpdateSchema.parse({ clase: "bonos" })).toEqual({ clase: "bonos" });
+    expect(manualAssetUpdateSchema.safeParse({ clase: "fci" }).success).toBe(false);
   });
 });
 
@@ -362,7 +417,7 @@ describe("netWorthDtoSchema", () => {
           fecha: "2026-10-01", moneda: "USD", montoOriginal: 5000, ars: 5000000, usd: 5000, assetId: "a1" },
       ],
       evolucion: [{ periodo: "2026-10", ...totales }],
-      activosManuales: [{ id: "a1", nombre: "Ahorros", tipo: "ahorro", moneda: "USD", valuaciones: [{ fecha: "2026-10-01", monto: 5000 }] }],
+      activosManuales: [{ id: "a1", nombre: "Ahorros", tipo: "ahorro", moneda: "USD", clase: null, movimientos: [], valuaciones: [{ fecha: "2026-10-01", monto: 5000 }] }],
     };
     expect(netWorthDtoSchema.parse(dto)).toEqual(dto);
   });

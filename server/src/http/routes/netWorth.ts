@@ -2,7 +2,8 @@ import { Router } from "express";
 import { isValidObjectId, type Types } from "mongoose";
 import { userIdOf } from "../../auth/requireUser.js";
 import {
-  manualAssetCreateSchema, manualAssetUpdateSchema, type AssetValuationDTO, type Currency,
+  investmentMovementCreateSchema, manualAssetCreateSchema, manualAssetUpdateSchema, type AssetValuationDTO, type Currency,
+  type InvestmentClass, type ManualAssetType,
 } from "@ledgerly/shared";
 import { HttpError, asyncHandler } from "../errors.js";
 import {
@@ -22,6 +23,14 @@ const ASSET_NOT_FOUND = "Activo no encontrado";
 const VALUATION_NOT_FOUND = "Valuación no encontrada";
 const ONLY_VALUATION = "No se puede borrar la única valuación: borrá el activo";
 const NO_USD = "No hay cotización del dólar oficial. Actualizá los datos con el botón de la barra superior.";
+const INVALID_MOVEMENT = "Datos del movimiento inválidos";
+const NOT_INVESTMENT = "Solo las inversiones llevan aportes y retiros";
+const MOVEMENT_NOT_FOUND = "Movimiento no encontrado";
+const FUTURE_MOVEMENT = "La fecha del movimiento no puede ser futura";
+const CLASS_REQUIRED = "Elegí la clase de la inversión";
+const CLASS_ONLY_INVESTMENT = "Solo las inversiones llevan clase";
+const HAS_MOVEMENTS = "Tiene aportes o retiros anotados: borralos antes de cambiar el tipo";
+const INVESTMENT: ManualAssetType = "inversion";
 
 const todayIso = (): string => new Date().toISOString().slice(0, 10);
 
@@ -94,6 +103,23 @@ const upsertValuation = (valuaciones: AssetValuationDTO[], valuacion: AssetValua
   [...valuaciones.filter((current) => current.fecha !== valuacion.fecha), valuacion]
     .sort((a, b) => a.fecha.localeCompare(b.fecha));
 
+const classAfterPatch = (
+  tipoActual: ManualAssetType,
+  claseActual: InvestmentClass | null,
+  movimientos: number,
+  tipo: ManualAssetType,
+  clase: InvestmentClass | undefined,
+): InvestmentClass | null => {
+  if (tipo !== INVESTMENT) {
+    if (clase !== undefined) throw new HttpError(400, CLASS_ONLY_INVESTMENT);
+    if (tipoActual === INVESTMENT && movimientos > 0) throw new HttpError(409, HAS_MOVEMENTS);
+    return null;
+  }
+  const next = clase ?? claseActual;
+  if (next === null && tipoActual !== INVESTMENT) throw new HttpError(400, CLASS_REQUIRED);
+  return next;
+};
+
 netWorthRouter.get("/", asyncHandler(async (req, res) => {
   const hoy = todayIso();
   const inputs = await loadInputs(hoy, userIdOf(req));
@@ -107,21 +133,27 @@ netWorthRouter.get("/", asyncHandler(async (req, res) => {
 netWorthRouter.post("/assets", asyncHandler(async (req, res) => {
   const parsed = manualAssetCreateSchema.safeParse(req.body);
   if (!parsed.success) throw new HttpError(400, INVALID_ASSET);
-  const { nombre, tipo, moneda, valuacion } = parsed.data;
+  const { nombre, tipo, moneda, clase, aporteInicial, valuacion } = parsed.data;
   assertNotFuture(valuacion);
-  const doc = await ManualAssetModel.create({ userId: userIdOf(req), nombre, tipo, moneda, valuaciones: [valuacion] });
+  const movimientos = aporteInicial ? [{ fecha: valuacion.fecha, tipo: "aporte", monto: valuacion.monto }] : [];
+  const doc = await ManualAssetModel.create({
+    userId: userIdOf(req), nombre, tipo, moneda, clase: clase ?? null, valuaciones: [valuacion], movimientos,
+  });
   res.status(201).json(toManualAssetDTO(doc));
 }));
 
 netWorthRouter.patch("/assets/:id", asyncHandler(async (req, res) => {
   const parsed = manualAssetUpdateSchema.safeParse(req.body ?? {});
   if (!parsed.success) throw new HttpError(400, INVALID_ASSET);
-  const { nombre, tipo, valuacion } = parsed.data;
+  const { nombre, tipo, clase, valuacion } = parsed.data;
   assertNotFuture(valuacion);
   const doc = await findAsset(req.params.id, userIdOf(req));
+  const actual = toManualAssetDTO(doc);
+  const nextClase = classAfterPatch(actual.tipo, actual.clase, actual.movimientos.length, tipo ?? actual.tipo, clase);
   if (nombre !== undefined) doc.nombre = nombre;
   if (tipo !== undefined) doc.tipo = tipo;
-  if (valuacion) doc.set("valuaciones", upsertValuation(toManualAssetDTO(doc).valuaciones, valuacion));
+  doc.set("clase", nextClase);
+  if (valuacion) doc.set("valuaciones", upsertValuation(actual.valuaciones, valuacion));
   await doc.save();
   res.json(toManualAssetDTO(doc));
 }));
@@ -138,6 +170,31 @@ netWorthRouter.delete("/assets/:id/valuations/:fecha", asyncHandler(async (req, 
   if (!valuaciones.some((valuacion) => valuacion.fecha === fecha)) throw new HttpError(404, VALUATION_NOT_FOUND);
   if (valuaciones.length === 1) throw new HttpError(409, ONLY_VALUATION);
   doc.set("valuaciones", valuaciones.filter((valuacion) => valuacion.fecha !== fecha));
+  await doc.save();
+  res.json(toManualAssetDTO(doc));
+}));
+
+netWorthRouter.post("/assets/:id/movements", asyncHandler(async (req, res) => {
+  const parsed = investmentMovementCreateSchema.safeParse(req.body);
+  if (!parsed.success) throw new HttpError(400, INVALID_MOVEMENT);
+  const { fecha, tipo, monto, valor } = parsed.data;
+  if (fecha > todayIso()) throw new HttpError(400, FUTURE_MOVEMENT);
+  const doc = await findAsset(req.params.id, userIdOf(req));
+  if (doc.tipo !== INVESTMENT) throw new HttpError(400, NOT_INVESTMENT);
+  doc.movimientos.push({ fecha, tipo, monto });
+  if (valor !== undefined) {
+    doc.set("valuaciones", upsertValuation(toManualAssetDTO(doc).valuaciones, { fecha, monto: valor }));
+  }
+  await doc.save();
+  res.status(201).json(toManualAssetDTO(doc));
+}));
+
+netWorthRouter.delete("/assets/:id/movements/:movementId", asyncHandler(async (req, res) => {
+  const doc = await findAsset(req.params.id, userIdOf(req));
+  const { movementId } = req.params;
+  const { movimientos } = toManualAssetDTO(doc);
+  if (!movimientos.some((movimiento) => movimiento.id === movementId)) throw new HttpError(404, MOVEMENT_NOT_FOUND);
+  doc.set("movimientos", doc.movimientos.filter((movimiento) => movimiento._id.toString() !== movementId));
   await doc.save();
   res.json(toManualAssetDTO(doc));
 }));

@@ -15,6 +15,11 @@ const NO_USD = "No hay cotización del dólar oficial. Actualizá los datos con 
 const INVALID = "Datos del activo inválidos";
 const MISSING_ID = "66f000000000000000000000";
 const AHORROS = { nombre: "Ahorros", tipo: "ahorro", moneda: "USD", valuacion: { fecha: "2026-10-01", monto: 5000 } };
+const BINANCE = { nombre: "Binance", tipo: "inversion", moneda: "USD", clase: "cripto", valuacion: { fecha: "2026-10-01", monto: 1000 } };
+const NOT_INVESTMENT = "Solo las inversiones llevan aportes y retiros";
+const CLASS_REQUIRED = "Elegí la clase de la inversión";
+const CLASS_ONLY_INVESTMENT = "Solo las inversiones llevan clase";
+const HAS_MOVEMENTS = "Tiene aportes o retiros anotados: borralos antes de cambiar el tipo";
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"], shouldAdvanceTime: true });
@@ -29,6 +34,9 @@ afterEach(() => {
 const createAsset = (body: object) => auth.api.post("/api/net-worth/assets").send(body);
 const patchAsset = (id: string, body: object) => auth.api.patch(`/api/net-worth/assets/${id}`).send(body);
 const createdAhorros = async (): Promise<ManualAssetDTO> => (await createAsset(AHORROS)).body as ManualAssetDTO;
+const createdBinance = async (extra: object = {}): Promise<ManualAssetDTO> =>
+  (await createAsset({ ...BINANCE, ...extra })).body as ManualAssetDTO;
+const addMovement = (id: string, body: object) => auth.api.post(`/api/net-worth/assets/${id}/movements`).send(body);
 
 const createAutoCoupon = (cuotaNro: number, fechaEmision: string, valorMovil: number) =>
   AutoCouponModel.create({
@@ -110,8 +118,8 @@ describe("POST /api/net-worth/assets", () => {
     const res = await createAsset({ ...AHORROS, nombre: "  Ahorros  " });
     expect(res.status).toBe(201);
     expect(res.body).toEqual({
-      id: expect.any(String), nombre: "Ahorros", tipo: "ahorro", moneda: "USD",
-      valuaciones: [{ fecha: "2026-10-01", monto: 5000 }],
+      id: expect.any(String), nombre: "Ahorros", tipo: "ahorro", moneda: "USD", clase: null,
+      valuaciones: [{ fecha: "2026-10-01", monto: 5000 }], movimientos: [],
     });
     expect(await ManualAssetModel.countDocuments({ userId: auth.userId })).toBe(1);
   });
@@ -133,9 +141,9 @@ describe("POST /api/net-worth/assets", () => {
 describe("PATCH /api/net-worth/assets/:id", () => {
   it("cambia nombre y tipo", async () => {
     const { id } = await createdAhorros();
-    const res = await patchAsset(id, { nombre: "Dólares", tipo: "inversion" });
+    const res = await patchAsset(id, { nombre: "Dólares", tipo: "plazo_fijo" });
     expect(res.status).toBe(200);
-    expect(res.body).toMatchObject({ id, nombre: "Dólares", tipo: "inversion", moneda: "USD" });
+    expect(res.body).toMatchObject({ id, nombre: "Dólares", tipo: "plazo_fijo", moneda: "USD" });
   });
 
   it("agrega una valuación con fecha nueva en orden", async () => {
@@ -224,5 +232,94 @@ describe("DELETE /api/net-worth/assets/:id/valuations/:fecha", () => {
   it("con un activo inexistente o mal formado responde 404", async () => {
     expect((await auth.api.delete(`/api/net-worth/assets/${MISSING_ID}/valuations/2026-10-01`)).status).toBe(404);
     expect((await auth.api.delete("/api/net-worth/assets/x/valuations/2026-10-01")).status).toBe(404);
+  });
+});
+
+describe("inversiones: clase y movimientos", () => {
+  it("el alta con aporteInicial anota el aporte del mismo día", async () => {
+    const res = await createAsset({ ...BINANCE, aporteInicial: true });
+    expect(res.status).toBe(201);
+    expect(res.body.clase).toBe("cripto");
+    expect(res.body.movimientos).toEqual([{ id: expect.any(String), fecha: "2026-10-01", tipo: "aporte", monto: 1000 }]);
+  });
+
+  it("agrega un aporte y, con valor, la valuación de ese día", async () => {
+    const { id } = await createdBinance();
+    const res = await addMovement(id, { fecha: "2026-10-02", tipo: "aporte", monto: 500, valor: 1600 });
+    expect(res.status).toBe(201);
+    expect(res.body.movimientos).toEqual([{ id: expect.any(String), fecha: "2026-10-02", tipo: "aporte", monto: 500 }]);
+    expect(res.body.valuaciones).toEqual([{ fecha: "2026-10-01", monto: 1000 }, { fecha: "2026-10-02", monto: 1600 }]);
+  });
+
+  it.each([
+    ["un monto en cero", { fecha: "2026-10-02", tipo: "aporte", monto: 0 }, "Datos del movimiento inválidos"],
+    ["una fecha futura", { fecha: "2026-10-04", tipo: "aporte", monto: 1 }, "La fecha del movimiento no puede ser futura"],
+  ])("rechaza %s con 400", async (_caso, body, mensaje) => {
+    const { id } = await createdBinance();
+    const res = await addMovement(id, body);
+    expect(res.status).toBe(400);
+    expect(res.body.error).toBe(mensaje);
+  });
+
+  it("un activo que no es inversión no lleva movimientos", async () => {
+    const { id } = await createdAhorros();
+    const res = await addMovement(id, { fecha: "2026-10-02", tipo: "aporte", monto: 1 });
+    expect(res.status).toBe(400);
+    expect(res.body.error).toBe(NOT_INVESTMENT);
+  });
+
+  it("un movimiento sobre un activo inexistente responde 404", async () => {
+    expect((await addMovement(MISSING_ID, { fecha: "2026-10-02", tipo: "aporte", monto: 1 })).status).toBe(404);
+  });
+
+  it("borra un movimiento y con un id que no existe responde 404", async () => {
+    const { id, movimientos } = await createdBinance({ aporteInicial: true });
+    const res = await auth.api.delete(`/api/net-worth/assets/${id}/movements/${movimientos[0].id}`);
+    expect(res.status).toBe(200);
+    expect(res.body.movimientos).toEqual([]);
+    const missing = await auth.api.delete(`/api/net-worth/assets/${id}/movements/${MISSING_ID}`);
+    expect(missing.status).toBe(404);
+    expect(missing.body.error).toBe("Movimiento no encontrado");
+  });
+
+  it("pasar a inversión exige clase", async () => {
+    const { id } = await createdAhorros();
+    const sinClase = await patchAsset(id, { tipo: "inversion" });
+    expect(sinClase.status).toBe(400);
+    expect(sinClase.body.error).toBe(CLASS_REQUIRED);
+    const conClase = await patchAsset(id, { tipo: "inversion", clase: "bonos" });
+    expect(conClase.status).toBe(200);
+    expect(conClase.body).toMatchObject({ tipo: "inversion", clase: "bonos" });
+  });
+
+  it("solo las inversiones llevan clase", async () => {
+    const { id } = await createdAhorros();
+    const res = await patchAsset(id, { clase: "bonos" });
+    expect(res.status).toBe(400);
+    expect(res.body.error).toBe(CLASS_ONLY_INVESTMENT);
+  });
+
+  it("no deja cambiar el tipo de una inversión con movimientos", async () => {
+    const { id } = await createdBinance({ aporteInicial: true });
+    const res = await patchAsset(id, { tipo: "ahorro" });
+    expect(res.status).toBe(409);
+    expect(res.body.error).toBe(HAS_MOVEMENTS);
+  });
+
+  it("al dejar de ser inversión pierde la clase", async () => {
+    const { id } = await createdBinance();
+    const res = await patchAsset(id, { tipo: "ahorro" });
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ tipo: "ahorro", clase: null });
+  });
+
+  it("una inversión vieja sin clase acepta una valuación nueva", async () => {
+    const { insertedId } = await ManualAssetModel.collection.insertOne({
+      userId: auth.userId, nombre: "Vieja", tipo: "inversion", moneda: "ARS", valuaciones: [{ fecha: "2026-09-01", monto: 10 }],
+    });
+    const res = await patchAsset(insertedId.toString(), { valuacion: { fecha: "2026-10-01", monto: 20 } });
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ clase: null, movimientos: [] });
+    expect(res.body.valuaciones).toHaveLength(2);
   });
 });

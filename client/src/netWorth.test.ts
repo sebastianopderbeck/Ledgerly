@@ -13,12 +13,12 @@ const item = (id: string, lado: NetWorthItemDTO["lado"], fuente: NetWorthItemDTO
 });
 
 const ahorros: ManualAssetDTO = {
-  id: "a-ahorros", nombre: "Ahorros", tipo: "ahorro", moneda: "USD",
+  id: "a-ahorros", nombre: "Ahorros", tipo: "ahorro", moneda: "USD", clase: null, movimientos: [],
   valuaciones: [{ fecha: "2026-08-01", monto: 4000 }, { fecha: "2026-10-01", monto: 5000 }],
 };
 
 const casa: ManualAssetDTO = {
-  id: "a-casa", nombre: "Casa", tipo: "inmueble", moneda: "USD", valuaciones: [{ fecha: "2026-10-01", monto: 90_000 }],
+  id: "a-casa", nombre: "Casa", tipo: "inmueble", moneda: "USD", clase: null, movimientos: [], valuaciones: [{ fecha: "2026-10-01", monto: 90_000 }],
 };
 
 const draft = (overrides: Partial<AssetDraft> = {}): AssetDraft => ({

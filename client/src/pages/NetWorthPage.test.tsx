@@ -33,10 +33,10 @@ const TODAY = "2026-10-03";
 const NO_USD = "No hay cotización del dólar oficial. Actualizá los datos con el botón de la barra superior.";
 
 const ahorros: ManualAssetDTO = {
-  id: "a-ahorros", nombre: "Ahorros", tipo: "ahorro", moneda: "USD", valuaciones: [{ fecha: "2026-10-01", monto: 5000 }],
+  id: "a-ahorros", nombre: "Ahorros", tipo: "ahorro", moneda: "USD", clase: null, movimientos: [], valuaciones: [{ fecha: "2026-10-01", monto: 5000 }],
 };
 const cuenta: ManualAssetDTO = {
-  id: "a-cuenta", nombre: "Cuenta", tipo: "cuenta", moneda: "ARS", valuaciones: [{ fecha: "2026-10-01", monto: 500_000 }],
+  id: "a-cuenta", nombre: "Cuenta", tipo: "cuenta", moneda: "ARS", clase: null, movimientos: [], valuaciones: [{ fecha: "2026-10-01", monto: 500_000 }],
 };
 
 const item = (fields: ItemFields): NetWorthItemDTO => ({
