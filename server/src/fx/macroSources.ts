@@ -1,6 +1,7 @@
 export const MACRO_START = "2025-01-01";
 
 const DOLAR_URL = "https://api.argentinadatos.com/v1/cotizaciones/dolares/oficial";
+const MEP_URL = "https://api.argentinadatos.com/v1/cotizaciones/dolares/bolsa";
 const UVA_URL = "https://api.argentinadatos.com/v1/finanzas/indices/uva";
 const TASA_URL = "https://api.argentinadatos.com/v1/finanzas/tasas/depositos30Dias";
 const REM_12M_URL = `https://api.bcra.gob.ar/estadisticas/v4.0/monetarias/29?desde=${MACRO_START}`;
@@ -51,11 +52,19 @@ const inWindow = (fecha: unknown): boolean => typeof fecha === "string" && fecha
 
 const toPercent = (valor: number): number => (valor < 1 ? valor * 100 : valor);
 
-export async function fetchOficialSeries(): Promise<SeriePoint[]> {
-  const rows = await fetchRows<DolarRow>(DOLAR_URL);
+async function fetchDollarSeries(url: string): Promise<SeriePoint[]> {
+  const rows = await fetchRows<DolarRow>(url);
   return rows
     .filter((row) => inWindow(row?.fecha) && typeof row?.venta === "number")
     .map((row) => ({ fecha: row.fecha, valor: row.venta }));
+}
+
+export function fetchOficialSeries(): Promise<SeriePoint[]> {
+  return fetchDollarSeries(DOLAR_URL);
+}
+
+export function fetchMepSeries(): Promise<SeriePoint[]> {
+  return fetchDollarSeries(MEP_URL);
 }
 
 export async function fetchUvaSeries(): Promise<SeriePoint[]> {

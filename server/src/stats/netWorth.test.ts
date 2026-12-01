@@ -44,7 +44,7 @@ const asset = (
   tipo: ManualAssetDTO["tipo"],
   moneda: ManualAssetDTO["moneda"],
   valuaciones: ManualAssetDTO["valuaciones"],
-): ManualAssetDTO => ({ id, nombre, tipo, moneda, valuaciones });
+): ManualAssetDTO => ({ id, nombre, tipo, moneda, clase: null, valuaciones, movimientos: [] });
 
 const empty = (overrides: Partial<NetWorthInputs> = {}): NetWorthInputs => ({
   hoy: HOY, autoCoupons: [], mortgageCoupons: [], statements: [], installments: [], assets: [],
@@ -218,6 +218,14 @@ describe("activos manuales", () => {
     expect(itemById(items, "a-cuenta")).toMatchObject({
       detalle: "Cuenta", moneda: "ARS", montoOriginal: 500_000, ars: 500_000, usd: 500, assetId: "a-cuenta",
     });
+  });
+
+  it("una inversión muestra su clase en el detalle", () => {
+    const binance = { ...asset("bin", "Binance", "inversion", "USD", [{ fecha: "2026-09-01", monto: 10 }]), clase: "cripto" as const };
+    const vieja = asset("old", "Vieja", "inversion", "ARS", [{ fecha: "2026-09-01", monto: 10 }]);
+    const { items } = valuateAt(empty({ assets: [binance, vieja] }), HOY, 1000, null);
+    expect(itemById(items, "bin")?.detalle).toBe("Inversiones · Cripto");
+    expect(itemById(items, "old")?.detalle).toBe("Inversiones");
   });
 
   it("toma la última valuación hasta el corte", () => {

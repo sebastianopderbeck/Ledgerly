@@ -248,6 +248,7 @@ export const rateRefreshCountSchema = z.object({
 export const macroRefreshDtoSchema = z.object({
   series: z.object({
     usdOficial: z.number(),
+    usdMep: z.number(),
     uva: z.number(),
     tasa30: z.number(),
     rem12m: z.number(),
@@ -456,26 +457,102 @@ export const MANUAL_ASSET_TYPE_LABELS: Record<ManualAssetType, string> = {
 
 export const assetValuationSchema = z.object({ fecha: isoDateSchema, monto: z.number().nonnegative() });
 
+export const investmentClassSchema = z.enum(["bonos", "acciones", "cripto"]);
+
+export const INVESTMENT_CLASS_LABELS: Record<InvestmentClass, string> = {
+  bonos: "Bonos",
+  acciones: "Acciones",
+  cripto: "Cripto",
+};
+
+export const investmentMovementTypeSchema = z.enum(["aporte", "retiro"]);
+
+export const investmentMovementDtoSchema = z.object({
+  id: z.string(),
+  fecha: isoDateSchema,
+  tipo: investmentMovementTypeSchema,
+  monto: z.number().positive(),
+});
+
+export const investmentMovementCreateSchema = z.object({
+  fecha: isoDateSchema,
+  tipo: investmentMovementTypeSchema,
+  monto: z.number().positive(),
+  valor: z.number().nonnegative().optional(),
+}).strict();
+
 export const manualAssetDtoSchema = z.object({
   id: z.string(),
   nombre: z.string(),
   tipo: manualAssetTypeSchema,
   moneda: currencySchema,
+  clase: investmentClassSchema.nullable(),
   valuaciones: z.array(assetValuationSchema),
+  movimientos: z.array(investmentMovementDtoSchema),
 });
 
 export const manualAssetCreateSchema = z.object({
   nombre: z.string().trim().min(1).max(60),
   tipo: manualAssetTypeSchema,
   moneda: currencySchema,
+  clase: investmentClassSchema.optional(),
+  aporteInicial: z.boolean().optional(),
   valuacion: assetValuationSchema,
-}).strict();
+}).strict().superRefine(({ tipo, clase, aporteInicial, valuacion }, ctx) => {
+  const esInversion = tipo === "inversion";
+  if (esInversion !== (clase !== undefined)) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["clase"], message: "Clase inválida" });
+  if (aporteInicial && (!esInversion || valuacion.monto <= 0)) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["aporteInicial"], message: "Aporte inicial inválido" });
+  }
+});
 
 export const manualAssetUpdateSchema = z.object({
   nombre: z.string().trim().min(1).max(60).optional(),
   tipo: manualAssetTypeSchema.optional(),
+  clase: investmentClassSchema.optional(),
   valuacion: assetValuationSchema.optional(),
 }).strict();
+
+export const moneySchema = z.object({ ars: z.number(), usd: z.number() });
+
+export const investmentWarningSchema = z.enum(["aportes_sin_valor", "valor_viejo"]);
+
+export const investmentBridgeSchema = z.object({
+  inicio: moneySchema,
+  inicioFecha: z.string().nullable(),
+  aportes: moneySchema,
+  retiros: moneySchema,
+  aporteNeto: moneySchema,
+  hoy: moneySchema,
+  hoyFecha: z.string().nullable(),
+  ganancia: moneySchema,
+  rendimiento: z.object({ ars: z.number().nullable(), usd: z.number().nullable() }),
+  sinValuar: moneySchema,
+  aportesPorMes: z.array(z.object({ mes: z.string(), ars: z.number() })),
+  avisos: z.array(investmentWarningSchema),
+});
+
+export const investmentAlertSchema = z.object({
+  aviso: investmentWarningSchema,
+  activoId: z.string(),
+  hoyFecha: z.string(),
+  sinValuar: moneySchema,
+});
+
+export const investmentClassBridgeSchema = investmentBridgeSchema.extend({
+  clase: investmentClassSchema.nullable(),
+  activoIds: z.array(z.string()),
+  alertas: z.array(investmentAlertSchema),
+});
+
+export const investmentsDtoSchema = z.object({
+  desde: z.string(),
+  hasta: z.string(),
+  mep: z.object({ fecha: z.string(), valor: z.number() }),
+  total: investmentBridgeSchema,
+  clases: z.array(investmentClassBridgeSchema),
+  activos: z.array(manualAssetDtoSchema),
+});
 
 export const isoMonthSchema = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, "Mes inválido");
 
@@ -710,6 +787,16 @@ export type AssetValuationDTO = z.infer<typeof assetValuationSchema>;
 export type ManualAssetDTO = z.infer<typeof manualAssetDtoSchema>;
 export type ManualAssetCreateDTO = z.infer<typeof manualAssetCreateSchema>;
 export type ManualAssetUpdateDTO = z.infer<typeof manualAssetUpdateSchema>;
+export type InvestmentClass = z.infer<typeof investmentClassSchema>;
+export type InvestmentMovementType = z.infer<typeof investmentMovementTypeSchema>;
+export type InvestmentMovementDTO = z.infer<typeof investmentMovementDtoSchema>;
+export type InvestmentMovementCreateDTO = z.infer<typeof investmentMovementCreateSchema>;
+export type Money = z.infer<typeof moneySchema>;
+export type InvestmentWarning = z.infer<typeof investmentWarningSchema>;
+export type InvestmentBridge = z.infer<typeof investmentBridgeSchema>;
+export type InvestmentAlert = z.infer<typeof investmentAlertSchema>;
+export type InvestmentClassBridge = z.infer<typeof investmentClassBridgeSchema>;
+export type InvestmentsDTO = z.infer<typeof investmentsDtoSchema>;
 export type FixedServiceCadencia = z.infer<typeof fixedServiceCadenciaSchema>;
 export type FixedServiceDTO = z.infer<typeof fixedServiceDtoSchema>;
 export type FixedServiceCreateDTO = z.infer<typeof fixedServiceCreateSchema>;

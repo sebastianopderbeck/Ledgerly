@@ -17,7 +17,7 @@ import { autoMonthlyGrowth, mortgageMonthlyGrowth } from "../../stats/planGrowth
 import type { RatePoint } from "../../stats/rateOnDate.js";
 import { expectedMonthlyInflation, type MonthlyInflation, type SalaryInflation } from "../../stats/salaryRaise.js";
 import {
-  buildCashFlow, servicesByStatement, subscriptionsByStatement, toCashFlowCard, SIN_SUSCRIPCIONES,
+  autoChargesByStatement, buildCashFlow, servicesByStatement, subscriptionsByStatement, toCashFlowCard, SIN_SUSCRIPCIONES,
   type CashFlowCard, type CashFlowCardService, type CashFlowCoupon, type CashFlowPayslip, type CashFlowService, type CashFlowStatement,
   type CashFlowSubscription, type InstallmentTxInput, type StatementSubscriptions,
 } from "../../stats/cashFlow.js";
@@ -75,6 +75,7 @@ const toFlowStatement = (
   statement: StatementRow,
   suscripciones: StatementSubscriptions = SIN_SUSCRIPCIONES,
   serviciosArs = 0,
+  autoArs = 0,
 ): CashFlowStatement => ({
   issuer: statement.issuer,
   cardLabel: statement.cardLabel,
@@ -84,6 +85,7 @@ const toFlowStatement = (
   saldoUsd: statement.totals?.saldoActual?.usd ?? 0,
   ...suscripciones,
   serviciosArs,
+  autoArs,
   uploadedAt: uploadedAtOf(statement).toISOString(),
 });
 
@@ -183,12 +185,20 @@ cashFlowRouter.get("/", asyncHandler(async (req, res) => {
   const subscriptions = detected.map(({ subscription }) => subscription).filter(isCounted).map(toFlowSubscription);
   const porResumen = statementSubscriptions(detected);
   const serviciosPorResumen = servicesByStatement(cardServiceGroups.flatMap(({ charges }) => charges));
+  const autoFlowCoupons = autoCoupons.map((coupon) => toFlowCoupon(coupon.fechaVencimiento, coupon.cuotaNro, coupon.totalAPagar));
+  const autoCardTxs = await TransactionModel.find({
+    userId, type: "purchase", currency: "ARS", amount: { $in: autoFlowCoupons.map(({ monto }) => monto) },
+  }).lean();
+  const autoPorResumen = autoChargesByStatement(
+    autoCardTxs.map((tx) => ({ statementId: String(tx.statementId), amount: tx.amount, date: isoDay(tx.date) })),
+    autoFlowCoupons,
+  );
   res.json(buildCashFlow({
     today,
     payslips: payslips.map(toFlowPayslip),
     statements: statements.map((statement) => {
       const id = String(statement._id);
-      return toFlowStatement(statement, porResumen.get(id), serviciosPorResumen.get(id));
+      return toFlowStatement(statement, porResumen.get(id), serviciosPorResumen.get(id), autoPorResumen.get(id));
     }),
     cards: latestCards(statements, latestIds, installmentTxs),
     mortgage: {
@@ -200,7 +210,7 @@ cashFlowRouter.get("/", asyncHandler(async (req, res) => {
       ),
     },
     auto: {
-      coupons: autoCoupons.map((coupon) => toFlowCoupon(coupon.fechaVencimiento, coupon.cuotaNro, coupon.totalAPagar)),
+      coupons: autoFlowCoupons,
       cuotasTotales: AUTO_CUOTAS_TOTALES,
       aumentoMensual: autoMonthlyGrowth(autoCoupons.map((coupon) => ({ cuotaNro: coupon.cuotaNro, valor: coupon.valorMovil }))),
     },

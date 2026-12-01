@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { fetchOficialRate } from "./dollarRate.js";
+import { fetchMepRate, fetchOficialRate } from "./dollarRate.js";
 
 function jsonResponse(body: unknown, ok = true) {
   return new Response(JSON.stringify(body), { status: ok ? 200 : 404, headers: { "Content-Type": "application/json" } });
@@ -29,5 +29,22 @@ describe("fetchOficialRate", () => {
   it("devuelve null si no hay dato en el rango de lookback", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response("null", { status: 404 })));
     expect(await fetchOficialRate("2025-08-18", 3)).toBeNull();
+  });
+});
+
+describe("fetchMepRate", () => {
+  it("pide el dólar bolsa del día y devuelve la venta", async () => {
+    const fetchMock = vi.fn(async () => jsonResponse({ compra: 1657.2, venta: 1666.4, fecha: "2026-11-27", casa: "bolsa" }));
+    vi.stubGlobal("fetch", fetchMock);
+    expect(await fetchMepRate("2026-11-27")).toBe(1666.4);
+    expect(fetchMock).toHaveBeenCalledWith("https://api.argentinadatos.com/v1/cotizaciones/dolares/bolsa/2026/11/27");
+  });
+
+  it("retrocede hasta encontrar dato", async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(new Response("null", { status: 404 }))
+      .mockResolvedValueOnce(jsonResponse({ compra: 1600, venta: 1650, fecha: "2026-11-28", casa: "bolsa" }));
+    vi.stubGlobal("fetch", fetchMock);
+    expect(await fetchMepRate("2026-11-29")).toBe(1650);
   });
 });

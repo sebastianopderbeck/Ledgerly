@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { fetchOficialSeries, fetchRem12mSeries, fetchUvaSeries, fetchTasa30Series, MACRO_START } from "./macroSources.js";
+import { fetchMepSeries, fetchOficialSeries, fetchRem12mSeries, fetchUvaSeries, fetchTasa30Series, MACRO_START } from "./macroSources.js";
 
 function jsonResponse(body: unknown, ok = true) {
   return new Response(JSON.stringify(body), { status: ok ? 200 : 404, headers: { "Content-Type": "application/json" } });
@@ -90,5 +90,17 @@ describe("fetchRem12mSeries", () => {
   it("devuelve [] si fetch lanza", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => { throw new Error("network"); }));
     expect(await fetchRem12mSeries()).toEqual([]);
+  });
+});
+
+describe("fetchMepSeries", () => {
+  it("pide el dólar bolsa, mapea venta y descarta lo anterior a la ventana", async () => {
+    const fetchMock = vi.fn(async () => jsonResponse([
+      { casa: "bolsa", compra: 300, venta: 310, fecha: "2024-12-30" },
+      { casa: "bolsa", compra: 1650, venta: 1666.4, fecha: "2026-11-27" },
+    ]));
+    vi.stubGlobal("fetch", fetchMock);
+    expect(await fetchMepSeries()).toEqual([{ fecha: "2026-11-27", valor: 1666.4 }]);
+    expect(fetchMock).toHaveBeenCalledWith("https://api.argentinadatos.com/v1/cotizaciones/dolares/bolsa");
   });
 });

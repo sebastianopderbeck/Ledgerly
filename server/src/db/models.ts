@@ -162,7 +162,7 @@ const inflationRateSchema = new Schema({
 });
 
 const macroSeriesSchema = new Schema({
-  serie: { type: String, required: true, enum: ["usd_oficial", "uva", "tasa30", "rem_12m"] },
+  serie: { type: String, required: true, enum: ["usd_oficial", "usd_mep", "uva", "tasa30", "rem_12m"] },
   fecha: { type: String, required: true },
   valor: { type: Number, required: true },
 });
@@ -213,13 +213,21 @@ const assetValuationSchema = new Schema(
   { _id: false },
 );
 
+const investmentMovementSchema = new Schema({
+  fecha: { type: String, required: true },
+  tipo: { type: String, required: true, enum: ["aporte", "retiro"] },
+  monto: { type: Number, required: true, min: 0 },
+});
+
 const manualAssetSchema = new Schema(
   {
     userId: userIdPath,
     nombre: { type: String, required: true },
     tipo: { type: String, required: true, enum: ["cuenta", "ahorro", "plazo_fijo", "inversion", "inmueble", "otro"] },
     moneda: { type: String, required: true, enum: ["ARS", "USD"] },
+    clase: { type: String, enum: ["bonos", "acciones", "cripto", null], default: null },
     valuaciones: { type: [assetValuationSchema], default: [] },
+    movimientos: { type: [investmentMovementSchema], default: [] },
   },
   { timestamps: true },
 );

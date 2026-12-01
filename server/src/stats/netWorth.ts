@@ -1,5 +1,5 @@
 import {
-  MANUAL_ASSET_TYPE_LABELS,
+  INVESTMENT_CLASS_LABELS, MANUAL_ASSET_TYPE_LABELS,
   type AssetValuationDTO, type Currency, type ManualAssetDTO, type NetWorthDTO, type NetWorthItemDTO,
   type NetWorthMonthDTO, type NetWorthTotals,
 } from "@ledgerly/shared";
@@ -170,13 +170,16 @@ const valuationAt = (asset: ManualAssetDTO, corte: string): AssetValuationDTO | 
     null,
   );
 
+const manualDetail = ({ tipo, clase }: ManualAssetDTO): string =>
+  (clase ? `${MANUAL_ASSET_TYPE_LABELS[tipo]} · ${INVESTMENT_CLASS_LABELS[clase]}` : MANUAL_ASSET_TYPE_LABELS[tipo]);
+
 const manualItems = (assets: ManualAssetDTO[], corte: string, usd: number): NetWorthItemDTO[] =>
   assets.flatMap((asset) => {
     const valuacion = valuationAt(asset, corte);
     if (!valuacion) return [];
     const base: ItemBase = {
       id: asset.id, lado: "activo", fuente: "manual", label: asset.nombre,
-      detalle: MANUAL_ASSET_TYPE_LABELS[asset.tipo], fecha: valuacion.fecha, assetId: asset.id,
+      detalle: manualDetail(asset), fecha: valuacion.fecha, assetId: asset.id,
     };
     return [asset.moneda === "USD" ? usdItem(base, valuacion.monto, usd) : arsItem(base, valuacion.monto, usd)];
   });

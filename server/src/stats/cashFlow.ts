@@ -2,7 +2,7 @@ import {
   MESES_SERVICIO,
   type Cadencia, type CashFlowDTO, type CashFlowMonthDTO, type Currency, type FixedServiceCadencia, type PayslipTipo,
 } from "@ledgerly/shared";
-import { addDays, addMonths, addMonthsClamped, monthOf, monthRange, monthsBetween } from "./months.js";
+import { addDays, addMonths, addMonthsClamped, daysBetween, monthOf, monthRange, monthsBetween } from "./months.js";
 import { rateOnDate, type RatePoint } from "./rateOnDate.js";
 import { raiseFactor, raisesBetween, type SalaryInflation, type SalaryRaise } from "./salaryRaise.js";
 import { DIAS_CIERRE_A_VENCIMIENTO, statementDueDate } from "./statementDueDate.js";
@@ -67,8 +67,19 @@ export interface CashFlowStatement {
   suscripcionesArs: number;
   suscripcionesUsd: number;
   serviciosArs: number;
+  autoArs: number;
   uploadedAt: string;
 }
+
+export interface AutoCardCharge {
+  statementId: string;
+  amount: number;
+  date: string;
+}
+
+export const AUTO_CHARGE_WINDOW_DAYS = 60;
+
+const SAME_AMOUNT_TOLERANCE = 0.005;
 
 export type StatementSubscriptions = Pick<CashFlowStatement, "suscripcionesArs" | "suscripcionesUsd">;
 
@@ -182,6 +193,30 @@ export function statementServicesArs(
   const restoEnPesos = saldoArs - Math.min(statement.suscripcionesArs, saldoArs);
   const restoDelResumen = statementAmountArs(statement, rate) - statementSubscriptionsArs(statement, rate);
   return positive(Math.min(statement.serviciosArs, restoEnPesos, restoDelResumen));
+}
+
+export function statementAutoArs(
+  statement: Pick<CashFlowStatement, "saldoArs" | "saldoUsd" | "serviciosArs" | "autoArs"> & StatementSubscriptions,
+  rate: number | null,
+): number {
+  const servicios = statementServicesArs(statement, rate);
+  const saldoArs = positive(statement.saldoArs);
+  const restoEnPesos = saldoArs - Math.min(statement.suscripcionesArs, saldoArs) - servicios;
+  const restoDelResumen = statementAmountArs(statement, rate) - statementSubscriptionsArs(statement, rate) - servicios;
+  return positive(Math.min(statement.autoArs, restoEnPesos, restoDelResumen));
+}
+
+const paysCoupon = ({ amount, date }: AutoCardCharge) => ({ fecha, monto }: CashFlowCoupon): boolean =>
+  Math.abs(amount - monto) < SAME_AMOUNT_TOLERANCE && date <= fecha && daysBetween(date, fecha) <= AUTO_CHARGE_WINDOW_DAYS;
+
+export function autoChargesByStatement(charges: AutoCardCharge[], coupons: CashFlowCoupon[]): Map<string, number> {
+  const byStatement = new Map<string, number>();
+  for (const charge of charges) {
+    if (coupons.some(paysCoupon(charge))) {
+      byStatement.set(charge.statementId, (byStatement.get(charge.statementId) ?? 0) + charge.amount);
+    }
+  }
+  return byStatement;
 }
 
 export function servicesByStatement(charges: { statementId: string; amount: number }[]): Map<string, number> {
@@ -411,7 +446,8 @@ function cardTracks(statements: DatedStatement[], cards: CashFlowCard[]): CardTr
 function splitStatement(statement: CashFlowStatement, rate: number | null, sinCotizacion: boolean): StatementTotal {
   const suscripciones = statementSubscriptionsArs(statement, rate);
   const servicios = statementServicesArs(statement, rate);
-  return { tarjeta: statementAmountArs(statement, rate) - suscripciones - servicios, suscripciones, servicios, sinCotizacion };
+  const auto = statementAutoArs(statement, rate);
+  return { tarjeta: statementAmountArs(statement, rate) - suscripciones - servicios - auto, suscripciones, servicios, sinCotizacion };
 }
 
 function statementTotal({ statement, vence }: DatedStatement, ctx: FlowContext): StatementTotal {

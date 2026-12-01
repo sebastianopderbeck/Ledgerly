@@ -1,17 +1,19 @@
 import { useCallback, useMemo, useState } from "react";
-import type { ManualAssetDTO } from "@ledgerly/shared";
+import type { ManualAssetDTO, ManualAssetType } from "@ledgerly/shared";
 import {
-  useCreateManualAsset, useDeleteAssetValuation, useDeleteManualAsset, useUpdateManualAsset,
+  useCreateManualAsset, useDeleteAssetValuation, useDeleteInvestmentMovement, useDeleteManualAsset, useUpdateManualAsset,
 } from "../api/hooks.js";
 import type { AssetRequest } from "../netWorth.js";
 
 export interface ManualAssetEditorState {
   open: boolean;
   asset: ManualAssetDTO | null;
+  presetTipo: ManualAssetType | undefined;
   error: string | null;
   saving: boolean;
   pendingDelete: ManualAssetDTO | null;
   openNew: () => void;
+  openNewInvestment: () => void;
   openEdit: (assetId: string) => void;
   close: () => void;
   save: (request: AssetRequest) => void;
@@ -19,6 +21,7 @@ export interface ManualAssetEditorState {
   cancelDelete: () => void;
   confirmDelete: () => void;
   deleteValuation: (fecha: string) => void;
+  deleteMovement: (movementId: string) => void;
 }
 
 const findAsset = (assets: ManualAssetDTO[], id: string | null): ManualAssetDTO | null =>
@@ -27,25 +30,30 @@ const findAsset = (assets: ManualAssetDTO[], id: string | null): ManualAssetDTO 
 export const useManualAssetEditor = (assets: ManualAssetDTO[]): ManualAssetEditorState => {
   const [open, setOpen] = useState(false);
   const [assetId, setAssetId] = useState<string | null>(null);
+  const [presetTipo, setPresetTipo] = useState<ManualAssetType | undefined>(undefined);
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
   const { mutate: createAsset, reset: resetCreate, isPending: creating, error: createError } = useCreateManualAsset();
   const { mutate: updateAsset, reset: resetUpdate, isPending: updating, error: updateError } = useUpdateManualAsset();
   const { mutate: deleteAsset } = useDeleteManualAsset();
   const { mutate: removeValuation, reset: resetValuation, error: valuationError } = useDeleteAssetValuation();
+  const { mutate: removeMovement, reset: resetMovement, error: movementError } = useDeleteInvestmentMovement();
 
   const asset = useMemo(() => findAsset(assets, assetId), [assets, assetId]);
   const pendingDelete = useMemo(() => findAsset(assets, pendingDeleteId), [assets, pendingDeleteId]);
-  const error = (createError ?? updateError ?? valuationError)?.message ?? null;
+  const error = (createError ?? updateError ?? valuationError ?? movementError)?.message ?? null;
 
-  const openWith = useCallback((id: string | null) => {
+  const openWith = useCallback((id: string | null, tipo?: ManualAssetType) => {
     resetCreate();
     resetUpdate();
     resetValuation();
+    resetMovement();
     setAssetId(id);
+    setPresetTipo(tipo);
     setOpen(true);
-  }, [resetCreate, resetUpdate, resetValuation]);
+  }, [resetCreate, resetUpdate, resetValuation, resetMovement]);
 
   const openNew = useCallback(() => openWith(null), [openWith]);
+  const openNewInvestment = useCallback(() => openWith(null, "inversion"), [openWith]);
   const openEdit = useCallback((id: string) => openWith(id), [openWith]);
   const close = useCallback(() => setOpen(false), []);
 
@@ -73,8 +81,12 @@ export const useManualAssetEditor = (assets: ManualAssetDTO[]): ManualAssetEdito
     if (assetId !== null) removeValuation({ id: assetId, fecha });
   }, [assetId, removeValuation]);
 
+  const deleteMovement = useCallback((movementId: string) => {
+    if (assetId !== null) removeMovement({ id: assetId, movementId });
+  }, [assetId, removeMovement]);
+
   return {
-    open, asset, error, saving: creating || updating, pendingDelete,
-    openNew, openEdit, close, save, askDelete, cancelDelete, confirmDelete, deleteValuation,
+    open, asset, presetTipo, error, saving: creating || updating, pendingDelete,
+    openNew, openNewInvestment, openEdit, close, save, askDelete, cancelDelete, confirmDelete, deleteValuation, deleteMovement,
   };
 };

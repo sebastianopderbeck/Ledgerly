@@ -7,6 +7,7 @@ const NEW_SECTIONS = [
   { path: "/suscripciones", section: "Gastos", tab: "Suscripciones" },
   { path: "/servicios", section: "Gastos", tab: "Servicios" },
   { path: "/patrimonio", section: "Patrimonio", tab: "Patrimonio" },
+  { path: "/inversiones", section: "Patrimonio", tab: "Inversiones" },
   { path: "/vencimientos", section: "Gastos", tab: "Vencimientos" },
 ];
 

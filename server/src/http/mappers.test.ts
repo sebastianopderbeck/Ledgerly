@@ -58,9 +58,25 @@ describe("mappers", () => {
     });
     const dto = toManualAssetDTO(doc);
     expect(manualAssetDtoSchema.parse(dto)).toEqual({
-      id: doc._id.toString(), nombre: "Ahorros", tipo: "ahorro", moneda: "USD",
+      id: doc._id.toString(), nombre: "Ahorros", tipo: "ahorro", moneda: "USD", clase: null,
       valuaciones: [{ fecha: "2026-09-01", monto: 4000 }, { fecha: "2026-10-01", monto: 5000 }],
+      movimientos: [],
     });
+  });
+
+  it("toManualAssetDTO devuelve la clase y los movimientos ordenados con su id", async () => {
+    const doc = await ManualAssetModel.create({
+      userId: USER_ID,
+      nombre: "Binance", tipo: "inversion", moneda: "USD", clase: "cripto",
+      valuaciones: [{ fecha: "2026-01-01", monto: 2000 }],
+      movimientos: [{ fecha: "2026-06-10", tipo: "retiro", monto: 100 }, { fecha: "2026-03-01", tipo: "aporte", monto: 500 }],
+    });
+    const dto = manualAssetDtoSchema.parse(toManualAssetDTO(doc));
+    expect(dto.clase).toBe("cripto");
+    expect(dto.movimientos).toEqual([
+      { id: doc.movimientos[1]._id.toString(), fecha: "2026-03-01", tipo: "aporte", monto: 500 },
+      { id: doc.movimientos[0]._id.toString(), fecha: "2026-06-10", tipo: "retiro", monto: 100 },
+    ]);
   });
 
   it("toBudgetDTO cumple el schema", async () => {
