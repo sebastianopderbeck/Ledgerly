@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { BINANCE, BONOS, shown } from "./testing/investmentFixtures.js";
 import {
-  correctionDraft, correctionTitle, deleteValuationMessage, investmentOptions, movementDraftFrom, movementRequest,
+  correctionDraft, correctionTitle, deleteValuationMessage, formAfterDeletion, investmentOptions, movementDraftFrom, movementRequest,
   valuationRows, valueDraftFrom, valueRequest, type MovementDraft,
 } from "./investmentForms.js";
 
@@ -96,5 +96,30 @@ describe("textos de la corrección y el borrado", () => {
     expect(correctionTitle("2026-01-01")).toBe("Corregir valor del 2026-01-01");
     expect(shown(deleteValuationMessage({ fecha: "2026-11-30", monto: 1800000 }, "ARS")))
       .toBe("¿Borrar el valor del 2026-11-30 ($ 1.800.000,00)?");
+  });
+});
+
+describe("formAfterDeletion", () => {
+  const BORRADA = { fecha: "2026-11-30", monto: 1800000 };
+
+  it("si se borra el valor que se corrige vuelve a uno nuevo sin el monto borrado", () => {
+    const form = { draft: { assetId: "a-bonos", fecha: "2026-11-30", valor: "1.900.000" }, corrigiendo: "2026-11-30" };
+    expect(formAfterDeletion(form, [BONOS], TODAY, BORRADA)).toEqual({
+      draft: { assetId: "a-bonos", fecha: TODAY, valor: "1.000.000" }, corrigiendo: null,
+    });
+  });
+
+  it("si el valor precargado era el borrado lo cambia por el último que queda", () => {
+    const form = { draft: { assetId: "a-bonos", fecha: "2026-11-15", valor: "1.800.000" }, corrigiendo: null };
+    expect(formAfterDeletion(form, [BONOS], TODAY, BORRADA)).toEqual({
+      draft: { assetId: "a-bonos", fecha: "2026-11-15", valor: "1.000.000" }, corrigiendo: null,
+    });
+  });
+
+  it("no toca lo que escribiste ni otra corrección", () => {
+    const escrito = { draft: { assetId: "a-bonos", fecha: TODAY, valor: "2.000.000" }, corrigiendo: null };
+    const otra = { draft: { assetId: "a-bonos", fecha: "2026-01-01", valor: "1.800.000" }, corrigiendo: "2026-01-01" };
+    expect(formAfterDeletion(escrito, [BONOS], TODAY, BORRADA)).toBe(escrito);
+    expect(formAfterDeletion(otra, [BONOS], TODAY, BORRADA)).toBe(otra);
   });
 });

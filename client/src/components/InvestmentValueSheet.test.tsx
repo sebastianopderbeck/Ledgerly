@@ -48,6 +48,7 @@ describe("InvestmentValueSheet", () => {
     await userEvent.click(await screen.findByRole("option", { name: "Binance · Cripto · USD" }));
     expect(within(sheet).getByRole("textbox", { name: "Valor en dólares" })).toHaveValue("3.000");
   });
+
   it("lista los valores anotados del más nuevo al más viejo", () => {
     renderWithProviders(<InvestmentValueSheet open assets={[BONOS, BINANCE]} assetId="a-bonos" today={TODAY} onClose={vi.fn()} />);
     const items = within(screen.getByRole("list", { name: "valores anotados" })).getAllByRole("listitem");
@@ -102,6 +103,7 @@ describe("InvestmentValueSheet", () => {
     expect(within(sheet).getByLabelText("Fecha")).toHaveValue(TODAY);
     expect(within(sheet).getByLabelText("Fecha")).toBeEnabled();
   });
+
   it("borra un valor después de confirmar y la hoja sigue abierta", async () => {
     const onClose = vi.fn();
     renderWithProviders(<InvestmentValueSheet open assets={[BONOS, BINANCE]} assetId="a-bonos" today={TODAY} onClose={onClose} />);
@@ -124,10 +126,13 @@ describe("InvestmentValueSheet", () => {
 
   it("muestra el error si el server no deja borrar", async () => {
     respond(409, { error: "No se puede borrar la única valuación: borrá el activo" });
-    renderWithProviders(<InvestmentValueSheet open assets={[BONOS, BINANCE]} assetId="a-bonos" today={TODAY} onClose={vi.fn()} />);
+    const onClose = vi.fn();
+    renderWithProviders(<InvestmentValueSheet open assets={[BONOS, BINANCE]} assetId="a-bonos" today={TODAY} onClose={onClose} />);
     await userEvent.click(screen.getByRole("button", { name: "borrar valor del 2026-01-01" }));
     await userEvent.click(within(screen.getByRole("dialog", { name: "Borrar valor" })).getByRole("button", { name: "Borrar" }));
-    expect(await screen.findByText("No se puede borrar la única valuación: borrá el activo")).toBeInTheDocument();
+    const sheet = await screen.findByRole("dialog", { name: "Anotar valor" });
+    expect(await within(sheet).findByText("No se puede borrar la única valuación: borrá el activo")).toBeInTheDocument();
+    expect(onClose).not.toHaveBeenCalled();
   });
 
   it("con un solo valor no hay tachito pero sí lápiz", () => {
@@ -143,8 +148,34 @@ describe("InvestmentValueSheet", () => {
     await userEvent.click(screen.getByRole("button", { name: "borrar valor del 2026-01-01" }));
     await userEvent.click(within(screen.getByRole("dialog", { name: "Borrar valor" })).getByRole("button", { name: "Borrar" }));
     const sheet = await screen.findByRole("dialog", { name: "Anotar valor" });
-    expect(within(sheet).queryByText(/Corregir valor del/)).not.toBeInTheDocument();
+    await waitFor(() => expect(within(sheet).queryByText(/Corregir valor del/)).not.toBeInTheDocument());
     expect(within(sheet).getByLabelText("Fecha")).toHaveValue(TODAY);
     expect(within(sheet).getByLabelText("Fecha")).toBeEnabled();
+  });
+
+  it("borrar el último valor saca su monto del valor precargado", async () => {
+    renderWithProviders(<InvestmentValueSheet open assets={[BONOS, BINANCE]} assetId="a-bonos" today={TODAY} onClose={vi.fn()} />);
+    await userEvent.click(screen.getByRole("button", { name: "borrar valor del 2026-11-30" }));
+    await userEvent.click(within(screen.getByRole("dialog", { name: "Borrar valor" })).getByRole("button", { name: "Borrar" }));
+    const sheet = await screen.findByRole("dialog", { name: "Anotar valor" });
+    await waitFor(() => expect(within(sheet).getByRole("textbox", { name: "Valor en pesos" })).toHaveValue("1.000.000"));
+  });
+
+  it("si el borrado falla sigue la corrección", async () => {
+    respond(500, { error: "Falló el borrado" });
+    renderWithProviders(<InvestmentValueSheet open assets={[BONOS, BINANCE]} assetId="a-bonos" today={TODAY} onClose={vi.fn()} />);
+    await userEvent.click(screen.getByRole("button", { name: "corregir valor del 2026-01-01" }));
+    await userEvent.click(screen.getByRole("button", { name: "borrar valor del 2026-01-01" }));
+    await userEvent.click(within(screen.getByRole("dialog", { name: "Borrar valor" })).getByRole("button", { name: "Borrar" }));
+    const sheet = await screen.findByRole("dialog", { name: "Anotar valor" });
+    expect(await within(sheet).findByText("Falló el borrado")).toBeInTheDocument();
+    expect(within(sheet).getByText("Corregir valor del 2026-01-01")).toBeInTheDocument();
+  });
+
+  it("el lápiz lleva el foco al valor", async () => {
+    renderWithProviders(<InvestmentValueSheet open assets={[BONOS, BINANCE]} assetId="a-bonos" today={TODAY} onClose={vi.fn()} />);
+    const sheet = screen.getByRole("dialog", { name: "Anotar valor" });
+    await userEvent.click(within(sheet).getByRole("button", { name: "corregir valor del 2026-01-01" }));
+    expect(within(sheet).getByRole("textbox", { name: "Valor en pesos" })).toHaveFocus();
   });
 });

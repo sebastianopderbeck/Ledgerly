@@ -1,8 +1,8 @@
 import { useMemo, useState } from "react";
-import type { Currency, ManualAssetDTO } from "@ledgerly/shared";
+import type { AssetValuationDTO, Currency, ManualAssetDTO } from "@ledgerly/shared";
 import {
-  correctionDraft, currencyOf, investmentOptions, valuationRows, valueDraftFrom, valueRequest, type InvestmentOption,
-  type ValuationRow, type ValueDraft, type ValueRequest,
+  correctionDraft, currencyOf, formAfterDeletion, investmentOptions, valuationRows, valueDraftFrom, valueRequest,
+  type InvestmentOption, type ValuationRow, type ValueDraft, type ValueForm, type ValueRequest,
 } from "../investmentForms.js";
 
 export interface InvestmentValueFormState {
@@ -17,34 +17,35 @@ export interface InvestmentValueFormState {
   setValor: (valor: string) => void;
   startCorrection: (fecha: string) => void;
   cancelCorrection: () => void;
+  forgetValuation: (borrada: AssetValuationDTO) => void;
 }
 
 export const useInvestmentValueForm = (assets: ManualAssetDTO[], today: string, assetId?: string): InvestmentValueFormState => {
-  const [draft, setDraft] = useState<ValueDraft>(() => valueDraftFrom(assets, today, assetId));
-  const [corrigiendo, setCorrigiendo] = useState<string | null>(null);
+  const [form, setForm] = useState<ValueForm>(() => ({ draft: valueDraftFrom(assets, today, assetId), corrigiendo: null }));
+  const { draft, corrigiendo } = form;
   const options = useMemo(() => investmentOptions(assets), [assets]);
   const request = useMemo(() => valueRequest(draft, today), [draft, today]);
   const valuaciones = useMemo(() => valuationRows(assets, draft.assetId), [assets, draft.assetId]);
 
-  const setAssetId = (id: string) => {
-    setCorrigiendo(null);
-    setDraft((current) => ({ ...valueDraftFrom(assets, today, id), fecha: corrigiendo === null ? current.fecha : today }));
-  };
+  const setDraft = (change: (current: ValueDraft) => ValueDraft) =>
+    setForm((current) => ({ ...current, draft: change(current.draft) }));
+
+  const setAssetId = (id: string) => setForm((current) => ({
+    draft: { ...valueDraftFrom(assets, today, id), fecha: current.corrigiendo === null ? current.draft.fecha : today },
+    corrigiendo: null,
+  }));
   const setFecha = (fecha: string) => setDraft((current) => ({ ...current, fecha }));
   const setValor = (valor: string) => setDraft((current) => ({ ...current, valor }));
   const startCorrection = (fecha: string) => {
     const valuacion = valuaciones.find((row) => row.fecha === fecha);
-    if (!valuacion) return;
-    setCorrigiendo(fecha);
-    setDraft(correctionDraft(draft.assetId, valuacion));
+    if (valuacion) setForm({ draft: correctionDraft(draft.assetId, valuacion), corrigiendo: fecha });
   };
-  const cancelCorrection = () => {
-    setCorrigiendo(null);
-    setDraft(valueDraftFrom(assets, today, draft.assetId));
-  };
+  const cancelCorrection = () => setForm({ draft: valueDraftFrom(assets, today, draft.assetId), corrigiendo: null });
+  const forgetValuation = (borrada: AssetValuationDTO) =>
+    setForm((current) => formAfterDeletion(current, assets, today, borrada));
 
   return {
     draft, options, currency: currencyOf(assets, draft.assetId), request, valuaciones, corrigiendo,
-    setAssetId, setFecha, setValor, startCorrection, cancelCorrection,
+    setAssetId, setFecha, setValor, startCorrection, cancelCorrection, forgetValuation,
   };
 };

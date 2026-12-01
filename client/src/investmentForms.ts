@@ -25,6 +25,11 @@ export interface ValueDraft {
   valor: string;
 }
 
+export interface ValueForm {
+  draft: ValueDraft;
+  corrigiendo: string | null;
+}
+
 export interface ValuationRow {
   fecha: string;
   monto: number;
@@ -115,3 +120,14 @@ export const correctionTitle = (fecha: string): string => `Corregir valor del ${
 
 export const deleteValuationMessage = ({ fecha, monto }: AssetValuationDTO, moneda: Currency): string =>
   `¿Borrar el valor del ${fecha} (${formatMoney(monto, moneda)})?`;
+
+export function formAfterDeletion(form: ValueForm, assets: ManualAssetDTO[], today: string, borrada: AssetValuationDTO): ValueForm {
+  const { draft, corrigiendo } = form;
+  const restantes = assets.map((asset) => (asset.id === draft.assetId
+    ? { ...asset, valuaciones: asset.valuaciones.filter(({ fecha }) => fecha !== borrada.fecha) }
+    : asset));
+  const nuevo = valueDraftFrom(restantes, today, draft.assetId);
+  if (corrigiendo === borrada.fecha) return { draft: nuevo, corrigiendo: null };
+  if (corrigiendo === null && draft.valor === formatMoneyInput(borrada.monto)) return { draft: { ...draft, valor: nuevo.valor }, corrigiendo };
+  return form;
+}
