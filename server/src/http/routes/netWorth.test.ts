@@ -1,11 +1,11 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
-vi.mock("../../fx/dollarRate.js", () => ({ fetchOficialRate: vi.fn() }));
-import { netWorthDtoSchema, type ManualAssetDTO } from "@ledgerly/shared";
+vi.mock("../../fx/dollarRate.js", () => ({ fetchOficialRate: vi.fn(), fetchMepRate: vi.fn() }));
+import { investmentsDtoSchema, netWorthDtoSchema, type ManualAssetDTO } from "@ledgerly/shared";
 import { withDb } from "../../testing/withDb.js";
 import { TEST_AUTH_CONFIG, withAuthedApi } from "../../testing/auth.js";
 import { createApp } from "../app.js";
 import { AutoCouponModel, MacroSeriesModel, ManualAssetModel, StatementModel, TransactionModel } from "../../db/models.js";
-import { fetchOficialRate } from "../../fx/dollarRate.js";
+import { fetchMepRate, fetchOficialRate } from "../../fx/dollarRate.js";
 
 withDb();
 const app = createApp(TEST_AUTH_CONFIG);
@@ -25,6 +25,7 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"], shouldAdvanceTime: true });
   vi.setSystemTime(new Date("2026-10-03T12:00:00Z"));
   vi.mocked(fetchOficialRate).mockReset();
+  vi.mocked(fetchMepRate).mockReset();
 });
 
 afterEach(() => {
@@ -321,5 +322,101 @@ describe("inversiones: clase y movimientos", () => {
     expect(res.status).toBe(200);
     expect(res.body).toMatchObject({ clase: null, movimientos: [] });
     expect(res.body.valuaciones).toHaveLength(2);
+  });
+});
+
+describe("GET /api/net-worth/investments", () => {
+  const NO_MEP = "No hay cotización del dólar MEP. Actualizá los datos con el botón de la barra superior.";
+  const INVALID_PERIOD = "Período inválido";
+  const MEP_POINTS = [
+    { serie: "usd_mep", fecha: "2026-01-01", valor: 1000 },
+    { serie: "usd_mep", fecha: "2026-06-10", valor: 1200 },
+    { serie: "usd_mep", fecha: "2026-11-30", valor: 1500 },
+  ];
+
+  const createBonos = () => ManualAssetModel.create({
+    userId: auth.userId, nombre: "Bonos", tipo: "inversion", moneda: "ARS", clase: "bonos",
+    valuaciones: [{ fecha: "2026-01-01", monto: 1_000_000 }, { fecha: "2026-11-30", monto: 1_800_000 }],
+    movimientos: [{ fecha: "2026-06-10", tipo: "aporte", monto: 500_000 }],
+  });
+
+  const getInvestments = (query = "") => auth.api.get(`/api/net-worth/investments${query}`);
+
+  beforeEach(() => {
+    vi.setSystemTime(new Date("2026-12-01T12:00:00Z"));
+  });
+
+  it("sin inversiones responde 204 sin pedir el MEP", async () => {
+    await createAsset(AHORROS);
+    const res = await getInvestments();
+    expect(res.status).toBe(204);
+    expect(fetchMepRate).not.toHaveBeenCalled();
+  });
+
+  it("arma el puente del período con el MEP de la serie", async () => {
+    await createBonos();
+    await MacroSeriesModel.insertMany(MEP_POINTS);
+    const res = await getInvestments("?desde=2026-01-01&hasta=2026-12-01");
+    expect(res.status).toBe(200);
+    const dto = investmentsDtoSchema.parse(res.body);
+    expect(dto.total.ganancia.ars).toBe(300_000);
+    expect(dto.mep).toEqual({ fecha: "2026-11-30", valor: 1500 });
+    expect(dto.clases.map(({ clase }) => clase)).toEqual(["bonos"]);
+    expect(fetchMepRate).not.toHaveBeenCalled();
+  });
+
+  it("sin desde arranca en la primera fecha de las inversiones y recorta hasta a hoy", async () => {
+    await createBonos();
+    await MacroSeriesModel.insertMany(MEP_POINTS);
+    const res = await getInvestments("?hasta=2027-01-01");
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({ desde: "2026-01-01", hasta: "2026-12-01" });
+  });
+
+  it.each([
+    ["una fecha mal formada", "?desde=2026-02-30"],
+    ["desde posterior a hasta", "?desde=2026-12-02&hasta=2026-12-01"],
+  ])("rechaza %s con 400", async (_caso, query) => {
+    await createBonos();
+    const res = await getInvestments(query);
+    expect(res.status).toBe(400);
+    expect(res.body.error).toBe(INVALID_PERIOD);
+  });
+
+  it("sin MEP en la serie ni en vivo responde 503", async () => {
+    await createBonos();
+    vi.mocked(fetchMepRate).mockResolvedValue(null);
+    const res = await getInvestments();
+    expect(res.status).toBe(503);
+    expect(res.body.error).toBe(NO_MEP);
+  });
+
+  it("con la serie vieja pide el MEP en vivo", async () => {
+    await createBonos();
+    await MacroSeriesModel.create({ serie: "usd_mep", fecha: "2025-11-20", valor: 1100 });
+    vi.mocked(fetchMepRate).mockResolvedValue(1700);
+    const res = await getInvestments();
+    expect(res.status).toBe(200);
+    expect(res.body.mep).toEqual({ fecha: "2026-12-01", valor: 1700 });
+  });
+
+  it("una inversión vieja sin clase aparece en Otras", async () => {
+    await ManualAssetModel.collection.insertOne({
+      userId: auth.userId, nombre: "Vieja", tipo: "inversion", moneda: "ARS", valuaciones: [{ fecha: "2026-11-30", monto: 10 }],
+    });
+    await MacroSeriesModel.insertMany(MEP_POINTS);
+    const res = await getInvestments();
+    expect(res.status).toBe(200);
+    expect(res.body.clases.map((clase: { clase: string | null }) => clase.clase)).toEqual([null]);
+  });
+
+  it("un período sin valores devuelve las clases vacías y los activos", async () => {
+    await createBonos();
+    await MacroSeriesModel.insertMany(MEP_POINTS);
+    vi.mocked(fetchMepRate).mockResolvedValue(900);
+    const res = await getInvestments("?desde=2025-01-01&hasta=2025-12-31");
+    expect(res.status).toBe(200);
+    expect(res.body.clases).toEqual([]);
+    expect(res.body.activos.map(({ nombre }: ManualAssetDTO) => nombre)).toEqual(["Bonos"]);
   });
 });
