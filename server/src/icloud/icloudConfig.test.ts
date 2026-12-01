@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   describeIcloudSetup, icloudScopeLabel, icloudSearchSince, parseIcloudMailboxes, parseIcloudSince, readIcloudConfig,
+  icloudSelfAddresses,
 } from "./icloudConfig.js";
 
 const USER = "usuario-sintetico@icloud.com";
@@ -98,5 +99,21 @@ describe("describeIcloudSetup", () => {
 
   it("no incluye la cuenta", () => {
     expect(describeIcloudSetup(readIcloudConfig({ ICLOUD_USER: USER }), true, true)).not.toContain(USER);
+  });
+});
+
+describe("icloudSelfAddresses", () => {
+  it("toma la dirección de iCloud y la del owner, sin espacios ni mayúsculas", () => {
+    expect(icloudSelfAddresses({ ICLOUD_USER: " Usuario@iCloud.com ", OWNER_EMAIL: "Owner@Example.com" }))
+      .toEqual(["usuario@icloud.com", "owner@example.com"]);
+  });
+
+  it("sin OWNER_EMAIL queda solo la de iCloud", () => {
+    expect(icloudSelfAddresses({ ICLOUD_USER: "usuario@icloud.com" })).toEqual(["usuario@icloud.com"]);
+    expect(icloudSelfAddresses({ ICLOUD_USER: "usuario@icloud.com", OWNER_EMAIL: "  " })).toEqual(["usuario@icloud.com"]);
+  });
+
+  it("si las dos son la misma queda una sola", () => {
+    expect(icloudSelfAddresses({ ICLOUD_USER: "misma@icloud.com", OWNER_EMAIL: "MISMA@icloud.com" })).toEqual(["misma@icloud.com"]);
   });
 });

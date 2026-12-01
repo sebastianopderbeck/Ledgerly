@@ -3,7 +3,8 @@ import { mailScheduleFor, parseMailSchedule } from "../mail/mailSchedule.js";
 import type { MailSourceSetup } from "../mail/mailSourceSetup.js";
 import { openIcloudClient, type IcloudClientOptions } from "./icloudClient.js";
 import {
-  describeIcloudSetup, ICLOUD_PASSWORD_MISSING, ICLOUD_PASSWORD_VAR, ICLOUD_USER_VAR, icloudScopeLabel, icloudSearchSince, readIcloudConfig,
+  describeIcloudSetup, ICLOUD_PASSWORD_MISSING, ICLOUD_PASSWORD_VAR, ICLOUD_USER_VAR, icloudScopeLabel, icloudSearchSince,
+  icloudSelfAddresses, readIcloudConfig,
 } from "./icloudConfig.js";
 import { hasIcloudPassword, readIcloudPassword } from "./keychain.js";
 
@@ -36,7 +37,7 @@ export async function icloudSourceSetup(env: NodeJS.ProcessEnv, {
       password: fromEnv ?? await readPassword(config.user),
       mailboxes: config.mailboxes,
       since: icloudSearchSince(config, now()),
-      selfAddresses: [config.user],
+      selfAddresses: icloudSelfAddresses(env),
     }),
   };
 }

@@ -58,6 +58,15 @@ describe("icloudSourceSetup", () => {
   });
 });
 
+describe("icloudSourceSetup (remitentes propios)", () => {
+  it("abre el cliente con tu dirección de iCloud y la del owner como remitentes propios", async () => {
+    const d = deps(true);
+    const setup = await icloudSourceSetup({ ICLOUD_USER: USER, OWNER_EMAIL: "Owner@Example.com" }, d);
+    await setup.openClient?.();
+    expect(d.open).toHaveBeenCalledWith(expect.objectContaining({ selfAddresses: [USER, "owner@example.com"] }));
+  });
+});
+
 describe("describeIcloudSource", () => {
   it("con ICLOUD_APP_PASSWORD no avisa que falta la contraseña", async () => {
     const hasPassword = vi.fn(async () => false);
