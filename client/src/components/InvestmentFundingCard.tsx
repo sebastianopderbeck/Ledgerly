@@ -59,7 +59,7 @@ export const InvestmentFundingCard = ({ summary }: InvestmentFundingCardProps) =
   const rowItems = rows.map(({ label, value, total = false }) => (
     <Box key={label} sx={rowSx(total)}>
       <Typography component="span" sx={{ fontWeight: "inherit" }}>{label}</Typography>
-      <Typography component="span" sx={{ fontWeight: "inherit" }} noWrap>{value}</Typography>
+      <Typography component="span" sx={{ fontWeight: "inherit", flexShrink: 0 }} noWrap>{value}</Typography>
     </Box>
   ));
   const noteItems = notas.map((nota) => (

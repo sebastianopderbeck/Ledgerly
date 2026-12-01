@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import type { CashFlowMonthDTO, InvestmentBridge } from "@ledgerly/shared";
 import { formatMoney } from "./format.js";
 import {
-  amountIn, bridgeSteps, classLabel, investmentYears, fundingSummary, gainColor, gainSubtitle, investmentPeriod, otherCurrency,
+  amountIn, bridgeStepLabel, bridgeSteps, classLabel, investmentYears, fundingSummary, gainColor, gainSubtitle, investmentPeriod, otherCurrency,
   periodInflation, rendimientoLabel, warningLabel, yearStartOf,
 } from "./investments.js";
 
@@ -147,5 +147,13 @@ describe("investmentYears", () => {
       valuaciones: [{ fecha: "2025-12-15", monto: 1 }], movimientos: [{ id: "m", fecha: "2026-03-01", tipo: "aporte" as const, monto: 1 }],
     };
     expect(investmentYears([asset])).toEqual(["2025", "2026"]);
+  });
+});
+
+describe("bridgeStepLabel", () => {
+  it("acorta Rendimiento en pantallas angostas", () => {
+    expect(bridgeStepLabel("Rendimiento", true)).toBe("Rend.");
+    expect(bridgeStepLabel("Rendimiento", false)).toBe("Rendimiento");
+    expect(bridgeStepLabel("Aportes", true)).toBe("Aportes");
   });
 });

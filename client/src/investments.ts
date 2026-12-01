@@ -38,6 +38,11 @@ export type GainColor = "success" | "error";
 
 export const OTHER_CLASS_LABEL = "Otras";
 
+const COMPACT_STEP_LABELS: Partial<Record<BridgeStepName, string>> = { Rendimiento: "Rend." };
+
+export const bridgeStepLabel = (paso: BridgeStepName, compact: boolean): string =>
+  (compact ? COMPACT_STEP_LABELS[paso] ?? paso : paso);
+
 export const CLASS_COLOR_SLOT: Record<InvestmentClass, number> = { acciones: 0, bonos: 1, cripto: 3 };
 
 const yearOf = (fecha: string): string => fecha.slice(0, 4);
