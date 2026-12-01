@@ -218,4 +218,16 @@ describe("InvestmentMovementSheet", () => {
     await userEvent.click(within(sheet).getByRole("button", { name: "corregir retiro del 2026-11-10" }));
     expect(within(sheet).getByRole("button", { name: "borrar retiro del 2026-11-10" })).toBeDisabled();
   });
+
+  it("si la corrección falla se ve el error, la corrección sigue y cancelar lo limpia", async () => {
+    respondByMethod({ PATCH: [500, { error: "Falló la corrección" }] });
+    const { sheet, onClose } = setup([CON_RETIRO, BINANCE], "a-bonos");
+    await userEvent.click(within(sheet).getByRole("button", { name: "corregir aporte del 2026-06-10" }));
+    await userEvent.click(within(sheet).getByRole("button", { name: "Guardar" }));
+    expect(await within(sheet).findByText("Falló la corrección")).toBeInTheDocument();
+    expect(within(sheet).getByText("Corregir aporte del 2026-06-10")).toBeInTheDocument();
+    expect(onClose).not.toHaveBeenCalled();
+    await userEvent.click(within(sheet).getByRole("button", { name: "Cancelar" }));
+    expect(within(sheet).queryByText("Falló la corrección")).not.toBeInTheDocument();
+  });
 });
