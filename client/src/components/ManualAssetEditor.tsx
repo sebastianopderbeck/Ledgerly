@@ -1,14 +1,16 @@
-import type { ChangeEvent, MouseEvent } from "react";
+import { useMemo, type ChangeEvent, type MouseEvent } from "react";
 import {
   Alert, Box, Button, IconButton, List, ListItem, ListItemText, MenuItem, TextField, ToggleButton,
   ToggleButtonGroup, Typography,
 } from "@mui/material";
 import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
-import type { Currency, ManualAssetDTO } from "@ledgerly/shared";
+import {
+  INVESTMENT_CLASS_LABELS, investmentClassSchema, type Currency, type ManualAssetDTO, type ManualAssetType,
+} from "@ledgerly/shared";
 import { formatMoney } from "../format.js";
 import {
-  ASSET_NAME_MAX_LENGTH, ASSET_TYPE_LABELS, ASSET_TYPES, isAssetType, isCurrency, valuationsNewestFirst,
-  type AssetRequest,
+  ASSET_NAME_MAX_LENGTH, ASSET_ORIGIN_LABELS, ASSET_ORIGINS, ASSET_TYPE_LABELS, ASSET_TYPES, isAssetOrigin, isAssetType,
+  isCurrency, movementsNewestFirst, valuationsNewestFirst, type AssetRequest,
 } from "../netWorth.js";
 import { ResponsiveSheet } from "./ResponsiveSheet.js";
 import { iconTapTargetSx, tapTargetSx } from "./tapTarget.js";
@@ -18,12 +20,15 @@ interface ManualAssetEditorProps {
   open: boolean;
   asset: ManualAssetDTO | null;
   today: string;
+  yearStart: string;
+  presetTipo?: ManualAssetType;
   error: string | null;
   saving: boolean;
   onClose: () => void;
   onSave: (request: AssetRequest) => void;
   onDelete: () => void;
   onDeleteValuation: (fecha: string) => void;
+  onDeleteMovement: (movementId: string) => void;
 }
 
 type ManualAssetFormProps = Omit<ManualAssetEditorProps, "open" | "onClose">;
@@ -33,11 +38,54 @@ interface ValuationHistoryProps {
   onDeleteValuation: (fecha: string) => void;
 }
 
+interface MovementHistoryProps {
+  asset: ManualAssetDTO;
+  onDeleteMovement: (movementId: string) => void;
+}
+
 const VALUE_LABELS: Record<Currency, string> = { ARS: "Valor en pesos", USD: "Valor en dólares" };
 
 const DATE_HELPER = "Si cambiás el valor se guarda una valuación con esta fecha; con la fecha de una existente, la corrige.";
 
 const typeOptions = ASSET_TYPES.map((tipo) => <MenuItem key={tipo} value={tipo}>{ASSET_TYPE_LABELS[tipo]}</MenuItem>);
+
+const classOptions = investmentClassSchema.options.map((clase) => (
+  <MenuItem key={clase} value={clase}>{INVESTMENT_CLASS_LABELS[clase]}</MenuItem>
+));
+
+const originButtons = ASSET_ORIGINS.map((origen) => (
+  <ToggleButton key={origen} value={origen} sx={tapTargetSx}>{ASSET_ORIGIN_LABELS[origen]}</ToggleButton>
+));
+
+const MOVEMENT_LABELS = { aporte: "aporte", retiro: "retiro" } as const;
+
+const MovementHistory = ({ asset, onDeleteMovement }: MovementHistoryProps) => {
+  const rows = movementsNewestFirst(asset).map(({ id, fecha, tipo, monto }) => (
+    <ListItem
+      key={id}
+      disableGutters
+      secondaryAction={(
+        <IconButton
+          edge="end"
+          aria-label={`borrar ${MOVEMENT_LABELS[tipo]} del ${fecha}`}
+          onClick={() => onDeleteMovement(id)}
+          sx={iconTapTargetSx}
+        >
+          <DeleteOutlineIcon />
+        </IconButton>
+      )}
+    >
+      <ListItemText primary={`${fecha} · ${tipo === "aporte" ? "Aporte" : "Retiro"} · ${formatMoney(monto, asset.moneda)}`} />
+    </ListItem>
+  ));
+
+  return (
+    <Box>
+      <Typography variant="subtitle2">Aportes y retiros</Typography>
+      <List dense disablePadding aria-label="aportes y retiros">{rows}</List>
+    </Box>
+  );
+};
 
 const ValuationHistory = ({ asset, onDeleteValuation }: ValuationHistoryProps) => {
   const rows = valuationsNewestFirst(asset).map(({ fecha, monto }) => (
@@ -67,9 +115,15 @@ const ValuationHistory = ({ asset, onDeleteValuation }: ValuationHistoryProps) =
   );
 };
 
-const ManualAssetForm = ({ asset, today, error, saving, onSave, onDelete, onDeleteValuation }: ManualAssetFormProps) => {
-  const { draft, setNombre, setTipo, setMoneda, setMonto, setFecha, request } = useManualAssetForm(asset, today);
+const ManualAssetForm = ({
+  asset, today, yearStart, presetTipo, error, saving, onSave, onDelete, onDeleteValuation, onDeleteMovement,
+}: ManualAssetFormProps) => {
+  const dates = useMemo(() => ({ today, yearStart }), [today, yearStart]);
+  const {
+    draft, setNombre, setTipo, setMoneda, setMonto, setFecha, setClase, setOrigen, request,
+  } = useManualAssetForm(asset, dates, presetTipo);
   const editing = asset !== null;
+  const isInvestment = draft.tipo === "inversion";
 
   const changeNombre = (event: ChangeEvent<HTMLInputElement>) => setNombre(event.target.value);
   const changeTipo = (event: ChangeEvent<HTMLInputElement>) => {
@@ -80,6 +134,13 @@ const ManualAssetForm = ({ asset, today, error, saving, onSave, onDelete, onDele
   };
   const changeMonto = (event: ChangeEvent<HTMLInputElement>) => setMonto(event.target.value);
   const changeFecha = (event: ChangeEvent<HTMLInputElement>) => setFecha(event.target.value);
+  const changeClase = (event: ChangeEvent<HTMLInputElement>) => {
+    const parsed = investmentClassSchema.safeParse(event.target.value);
+    if (parsed.success) setClase(parsed.data);
+  };
+  const changeOrigen = (_event: MouseEvent<HTMLElement>, value: unknown) => {
+    if (isAssetOrigin(value)) setOrigen(value);
+  };
   const save = () => {
     if (request) onSave(request);
   };
@@ -94,6 +155,19 @@ const ManualAssetForm = ({ asset, today, error, saving, onSave, onDelete, onDele
   const history = asset && asset.valuaciones.length > 1 && (
     <ValuationHistory asset={asset} onDeleteValuation={onDeleteValuation} />
   );
+  const movements = asset && asset.movimientos.length > 0 && (
+    <MovementHistory asset={asset} onDeleteMovement={onDeleteMovement} />
+  );
+  const classField = isInvestment && (
+    <TextField select label="Clase" value={draft.clase ?? ""} onChange={changeClase} fullWidth>
+      {classOptions}
+    </TextField>
+  );
+  const originField = isInvestment && !editing && (
+    <ToggleButtonGroup exclusive fullWidth orientation="vertical" aria-label="origen" value={draft.origen} onChange={changeOrigen}>
+      {originButtons}
+    </ToggleButtonGroup>
+  );
 
   return (
     <Box sx={{ display: "grid", gap: 2, pt: 1 }}>
@@ -107,6 +181,7 @@ const ManualAssetForm = ({ asset, today, error, saving, onSave, onDelete, onDele
       <TextField select label="Tipo" value={draft.tipo} onChange={changeTipo} fullWidth>
         {typeOptions}
       </TextField>
+      {classField}
       <Box>
         <ToggleButtonGroup
           exclusive
@@ -121,6 +196,7 @@ const ManualAssetForm = ({ asset, today, error, saving, onSave, onDelete, onDele
         </ToggleButtonGroup>
         {currencyHint}
       </Box>
+      {originField}
       <TextField
         label={VALUE_LABELS[draft.moneda]}
         value={draft.monto}
@@ -145,26 +221,30 @@ const ManualAssetForm = ({ asset, today, error, saving, onSave, onDelete, onDele
         </Button>
       </Box>
       {history}
+      {movements}
     </Box>
   );
 };
 
 export const ManualAssetEditor = ({
-  open, asset, today, error, saving, onClose, onSave, onDelete, onDeleteValuation,
+  open, asset, today, yearStart, presetTipo, error, saving, onClose, onSave, onDelete, onDeleteValuation, onDeleteMovement,
 }: ManualAssetEditorProps) => {
   const title = asset ? "Editar activo" : "Nuevo activo";
 
   return (
     <ResponsiveSheet open={open} onClose={onClose} title={title}>
       <ManualAssetForm
-        key={asset?.id ?? "nuevo"}
+        key={asset?.id ?? `nuevo-${presetTipo ?? "libre"}`}
         asset={asset}
         today={today}
+        yearStart={yearStart}
+        presetTipo={presetTipo}
         error={error}
         saving={saving}
         onSave={onSave}
         onDelete={onDelete}
         onDeleteValuation={onDeleteValuation}
+        onDeleteMovement={onDeleteMovement}
       />
     </ResponsiveSheet>
   );

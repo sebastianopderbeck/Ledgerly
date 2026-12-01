@@ -18,6 +18,7 @@ import { matchesYears, yearsOf } from "../filters/globalFilters.js";
 import { useGlobalFilters } from "../filters/useGlobalFilters.js";
 import { todayIso } from "../isoDate.js";
 import { itemsBySide, missingPropertyHint } from "../netWorth.js";
+import { yearStartOf } from "../investments.js";
 
 interface NetWorthHeaderProps {
   onAdd: () => void;
@@ -113,10 +114,12 @@ const NetWorthContent = ({ data, isLoading, error, onEdit }: NetWorthContentProp
 
 export const NetWorthPage = () => {
   const { data, isLoading, error } = useNetWorth();
+  const { yearSelection } = useGlobalFilters();
   const assets = data?.activosManuales ?? NO_ASSETS;
+  const today = todayIso();
   const {
     open, asset, error: editorError, saving, pendingDelete,
-    openNew, openEdit, close, save, askDelete, cancelDelete, confirmDelete, deleteValuation,
+    openNew, openEdit, close, save, askDelete, cancelDelete, confirmDelete, deleteValuation, deleteMovement,
   } = useManualAssetEditor(assets);
 
   return (
@@ -126,13 +129,15 @@ export const NetWorthPage = () => {
       <ManualAssetEditor
         open={open}
         asset={asset}
-        today={todayIso()}
+        today={today}
+        yearStart={yearStartOf(yearSelection, today)}
         error={editorError}
         saving={saving}
         onClose={close}
         onSave={save}
         onDelete={askDelete}
         onDeleteValuation={deleteValuation}
+        onDeleteMovement={deleteMovement}
       />
       <ConfirmDialog
         open={pendingDelete !== null}

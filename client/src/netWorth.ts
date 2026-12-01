@@ -1,8 +1,10 @@
 import type {
-  AssetValuationDTO, Currency, ManualAssetCreateDTO, ManualAssetDTO, ManualAssetType, ManualAssetUpdateDTO,
+  AssetValuationDTO, Currency, InvestmentClass, InvestmentMovementDTO, ManualAssetCreateDTO, ManualAssetDTO, ManualAssetType, ManualAssetUpdateDTO,
   NetWorthDTO, NetWorthItemDTO, NetWorthMonthDTO, NetWorthTotals,
 } from "@ledgerly/shared";
 import { formatMoneyInput, parseMoneyInput } from "./moneyInput.js";
+
+export type AssetOrigin = "tenia" | "ahora";
 
 export interface AssetDraft {
   nombre: string;
@@ -10,6 +12,13 @@ export interface AssetDraft {
   moneda: Currency;
   monto: string;
   fecha: string;
+  clase: InvestmentClass | null;
+  origen: AssetOrigin;
+}
+
+export interface DraftDates {
+  today: string;
+  yearStart: string;
 }
 
 export type AssetRequest =
@@ -49,6 +58,15 @@ export const ASSET_TYPE_LABELS: Record<ManualAssetType, string> = {
 
 export const ASSET_TYPES: ManualAssetType[] = ["cuenta", "ahorro", "plazo_fijo", "inversion", "inmueble", "otro"];
 
+export const ASSET_ORIGIN_LABELS: Record<AssetOrigin, string> = {
+  tenia: "Ya la tenía al empezar el año",
+  ahora: "La pongo ahora",
+};
+
+export const ASSET_ORIGINS: AssetOrigin[] = ["tenia", "ahora"];
+
+const INVESTMENT: ManualAssetType = "inversion";
+
 export const ASSET_NAME_MAX_LENGTH = 60;
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -61,6 +79,10 @@ const CHART_SERIES: ChartSerieKeys[] = [
 
 export function isAssetType(value: string): value is ManualAssetType {
   return Object.hasOwn(ASSET_TYPE_LABELS, value);
+}
+
+export function isAssetOrigin(value: unknown): value is AssetOrigin {
+  return value === "tenia" || value === "ahora";
 }
 
 export function isCurrency(value: unknown): value is Currency {
@@ -81,19 +103,40 @@ export function latestValuation(asset: ManualAssetDTO): AssetValuationDTO | null
   );
 }
 
+export function movementsNewestFirst(asset: ManualAssetDTO): InvestmentMovementDTO[] {
+  return [...asset.movimientos].sort((a, b) => b.fecha.localeCompare(a.fecha));
+}
+
 export function valuationsNewestFirst(asset: ManualAssetDTO): AssetValuationDTO[] {
   return [...asset.valuaciones].sort((a, b) => b.fecha.localeCompare(a.fecha));
 }
 
-export function assetDraftFrom(asset: ManualAssetDTO | null, today: string): AssetDraft {
-  if (!asset) return { nombre: "", tipo: "cuenta", moneda: "ARS", monto: "", fecha: today };
+export function draftWithOrigin(draft: AssetDraft, origen: AssetOrigin, dates: DraftDates): AssetDraft {
+  return { ...draft, origen, fecha: origen === "tenia" ? dates.yearStart : dates.today };
+}
+
+export function draftWithTipo(draft: AssetDraft, tipo: ManualAssetType, dates: DraftDates, isNew: boolean): AssetDraft {
+  if (tipo !== INVESTMENT) return { ...draft, tipo, clase: null };
+  const next = { ...draft, tipo };
+  return isNew && draft.tipo !== INVESTMENT ? draftWithOrigin(next, "tenia", dates) : next;
+}
+
+export function assetDraftFrom(asset: ManualAssetDTO | null, dates: DraftDates, presetTipo?: ManualAssetType): AssetDraft {
+  if (!asset) {
+    const empty: AssetDraft = {
+      nombre: "", tipo: "cuenta", moneda: "ARS", monto: "", fecha: dates.today, clase: null, origen: "tenia",
+    };
+    return presetTipo ? draftWithTipo(empty, presetTipo, dates, true) : empty;
+  }
   const ultima = latestValuation(asset);
   return {
     nombre: asset.nombre,
     tipo: asset.tipo,
     moneda: asset.moneda,
     monto: ultima ? formatMoneyInput(ultima.monto) : "",
-    fecha: today,
+    fecha: dates.today,
+    clase: asset.clase,
+    origen: "tenia",
   };
 }
 
@@ -113,16 +156,24 @@ const updateBody = (
   return {
     ...(nombre !== asset.nombre ? { nombre } : {}),
     ...(draft.tipo !== asset.tipo ? { tipo: draft.tipo } : {}),
+    ...(draft.tipo === INVESTMENT && draft.clase !== null && draft.clase !== asset.clase ? { clase: draft.clase } : {}),
     ...(valuacionCambio ? { valuacion } : {}),
   };
+};
+
+const createBody = (draft: AssetDraft, nombre: string, valuacion: AssetValuationDTO): ManualAssetCreateDTO => {
+  const base = { nombre, tipo: draft.tipo, moneda: draft.moneda };
+  if (draft.tipo !== INVESTMENT || draft.clase === null) return { ...base, valuacion };
+  return { ...base, clase: draft.clase, ...(draft.origen === "ahora" ? { aporteInicial: true } : {}), valuacion };
 };
 
 export function assetRequest(draft: AssetDraft, asset: ManualAssetDTO | null, today: string): AssetRequest | null {
   const nombre = draft.nombre.trim();
   const monto = parseMoneyInput(draft.monto);
   if (!isValidName(nombre) || monto === null || !isValidDate(draft.fecha, today)) return null;
+  if (draft.tipo === INVESTMENT && draft.clase === null) return null;
   const valuacion = { fecha: draft.fecha, monto };
-  if (!asset) return { kind: "create", body: { nombre, tipo: draft.tipo, moneda: draft.moneda, valuacion } };
+  if (!asset) return { kind: "create", body: createBody(draft, nombre, valuacion) };
   const body = updateBody(draft, asset, nombre, valuacion, today);
   return Object.keys(body).length > 0 ? { kind: "update", id: asset.id, body } : null;
 }
