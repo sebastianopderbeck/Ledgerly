@@ -279,6 +279,7 @@ describe("openIcloudClient", () => {
     expect(found).toEqual({
       id: "cupon@banco.example", receivedAt: "2026-09-10T08:00:00.000Z",
       pdfParts: [{ kind: "attachment", partId: "1", fileName: "cupon.pdf", size: 2048, mailbox: "Bancos", uid: 3 }],
+      imageParts: [],
     });
     const bytes = await mail.downloadPart(found.id, found.pdfParts[0]);
     expect(new TextDecoder().decode(bytes)).toBe("pdf:3:1");

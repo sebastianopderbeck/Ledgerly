@@ -8,6 +8,7 @@ export interface MailMessage<P extends MailPdfPart = MailPdfPart> {
   id: string;
   receivedAt: string;
   pdfParts: P[];
+  imageParts: P[];
 }
 
 export interface MailClient<P extends MailPdfPart = MailPdfPart> {

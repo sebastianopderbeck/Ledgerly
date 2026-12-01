@@ -218,7 +218,7 @@ export async function openIcloudClient({
     async getMessage(id) {
       const candidate = known.get(id);
       if (!candidate) throw new IcloudApiError(`iCloud no encontró el mail ${id}.`);
-      return { id, receivedAt: candidate.receivedAt, pdfParts: candidate.pdfParts };
+      return { id, receivedAt: candidate.receivedAt, pdfParts: candidate.pdfParts, imageParts: [] };
     },
 
     async downloadPart(_messageId, part) {

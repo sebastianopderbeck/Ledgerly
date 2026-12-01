@@ -36,6 +36,7 @@ export interface FakeMailMessage<P extends MailPdfPart = GmailPdfPart> {
   id: string;
   receivedAt?: string;
   pdfParts: P[];
+  imageParts?: P[];
 }
 
 export function fakeMailClient<P extends MailPdfPart = GmailPdfPart>(messages: FakeMailMessage<P>[]) {
@@ -45,7 +46,7 @@ export function fakeMailClient<P extends MailPdfPart = GmailPdfPart>(messages: F
     getMessage: vi.fn(async (id: string): Promise<MailMessage<P>> => {
       const message = byId.get(id);
       if (!message) throw new GmailApiError("Gmail respondió 404.");
-      return { id, receivedAt: message.receivedAt ?? FAKE_RECEIVED_AT, pdfParts: message.pdfParts };
+      return { id, receivedAt: message.receivedAt ?? FAKE_RECEIVED_AT, pdfParts: message.pdfParts, imageParts: message.imageParts ?? [] };
     }),
     downloadPart: vi.fn(async (messageId: string, part: P): Promise<Uint8Array> => fakePdfBytes(messageId, part.partId)),
     close: vi.fn(async (): Promise<void> => undefined),
