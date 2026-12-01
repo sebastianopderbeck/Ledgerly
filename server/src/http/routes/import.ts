@@ -6,16 +6,15 @@ import { importCouponImage } from "../../import/importCouponImage.js";
 import { IngestionError } from "../../ingestion/errors.js";
 import { userIdOf } from "../../auth/requireUser.js";
 import { uploadSingleFile } from "../uploadFile.js";
+import { isImageFile } from "../../import/imageFiles.js";
 
-const IMAGE_TYPES = new Set(["image/png", "image/jpeg", "image/heic"]);
-const IMAGE_EXTENSION = /\.(png|jpe?g|heic)$/i;
 const UNSUPPORTED_FILE = "Sólo se aceptan PDF o imágenes (PNG, JPG, HEIC)";
 
 const isPdf = (file: Express.Multer.File): boolean =>
   file.mimetype === "application/pdf" || /\.pdf$/i.test(file.originalname);
 
 const isImage = (file: Express.Multer.File): boolean =>
-  IMAGE_TYPES.has(file.mimetype) || IMAGE_EXTENSION.test(file.originalname);
+  isImageFile({ mimeType: file.mimetype, fileName: file.originalname });
 
 const acceptsPdfOrImage: Options["fileFilter"] = (_req, file, cb) => {
   if (!isPdf(file) && !isImage(file)) {
