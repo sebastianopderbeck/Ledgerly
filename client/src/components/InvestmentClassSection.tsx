@@ -22,6 +22,7 @@ interface SectionRow {
   bridge: InvestmentBridge;
   assets: ManualAssetDTO[];
   firstAssetId: string | null;
+  showWarnings: boolean;
 }
 
 interface RowExtrasProps {
@@ -80,8 +81,11 @@ export const InvestmentClassSection = ({ clases, total, assets, currency, onEdit
     bridge,
     assets: assets.filter(({ id }) => bridge.activoIds.includes(id)),
     firstAssetId: bridge.activoIds[0] ?? null,
+    showWarnings: true,
   }));
-  const totalRow: SectionRow = { key: "total", label: TOTAL_LABEL, color: null, bridge: total, assets: [], firstAssetId: null };
+  const totalRow: SectionRow = {
+    key: "total", label: TOTAL_LABEL, color: null, bridge: total, assets: [], firstAssetId: null, showWarnings: false,
+  };
   const rows = [...classRows, totalRow];
 
   if (isMobile) {
@@ -99,7 +103,7 @@ export const InvestmentClassSection = ({ clases, total, assets, currency, onEdit
         <RecordCard
           key={row.key}
           title={row.label}
-          badge={<WarningChips row={row} currency={currency} onAddValue={onAddValue} />}
+          badge={row.showWarnings && <WarningChips row={row} currency={currency} onAddValue={onAddValue} />}
           highlights={highlights}
           details={details}
         />
@@ -113,7 +117,7 @@ export const InvestmentClassSection = ({ clases, total, assets, currency, onEdit
       <TableCell>
         <ClassName row={row} />
         {row.assets.length > 0 && <AssetButtons row={row} onEditAsset={onEditAsset} />}
-        <WarningChips row={row} currency={currency} onAddValue={onAddValue} />
+        {row.showWarnings && <WarningChips row={row} currency={currency} onAddValue={onAddValue} />}
       </TableCell>
       <TableCell align="right">{money(amountIn(row.bridge.inicio, currency))}</TableCell>
       <TableCell align="right">{money(amountIn(row.bridge.aporteNeto, currency))}</TableCell>

@@ -94,6 +94,8 @@ describe("InvestmentsPage", () => {
     investmentsReply = { status: 204 };
     renderPage();
     expect(await screen.findByText(/Anotá con cuánto empezaste el año en cada tipo/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Anotar aporte" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Anotar valor" })).toBeDisabled();
     await userEvent.click(screen.getByRole("button", { name: "Agregar inversión" }));
     const sheet = screen.getByRole("dialog", { name: "Nuevo activo" });
     expect(within(sheet).getByRole("combobox", { name: "Tipo" })).toHaveTextContent("Inversiones");

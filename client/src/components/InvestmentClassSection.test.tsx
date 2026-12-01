@@ -20,10 +20,12 @@ const CLASES = [
   classBridge(null, ["a-vieja"]),
 ];
 
+const TOTAL = bridge({ avisos: ["aportes_sin_valor", "valor_viejo"], sinValuar: money(500_000), hoyFecha: "2026-12-01" });
+
 const setup = () => {
   const handlers = { onEditAsset: vi.fn(), onAddValue: vi.fn() };
   renderWithProviders(
-    <InvestmentClassSection clases={CLASES} total={bridge()} assets={[BONOS, BINANCE, VIEJA]} currency="ARS" {...handlers} />,
+    <InvestmentClassSection clases={CLASES} total={TOTAL} assets={[BONOS, BINANCE, VIEJA]} currency="ARS" {...handlers} />,
   );
   return handlers;
 };
@@ -38,6 +40,14 @@ describe("InvestmentClassSection", () => {
     expect(rows[3]).toContain("Total");
     expect(rows[0]).toContain(formatMoney(1_800_000, "ARS"));
     expect(rows[0]).toContain("+20,0%");
+  });
+
+  it("los avisos van en cada clase y no se repiten en el total", () => {
+    setup();
+    const total = within(screen.getByRole("table")).getAllByRole("row").at(-1);
+    expect(total).toBeDefined();
+    expect(within(total as HTMLElement).queryByRole("button")).not.toBeInTheDocument();
+    expect(screen.queryByText("Último valor: 1 de diciembre")).not.toBeInTheDocument();
   });
 
   it("deja editar cada inversión y anotar el valor de lo aportado sin valuar", async () => {

@@ -20,6 +20,7 @@ import { formatMoney } from "../format.js";
 import { useInvestmentsPage, type InvestmentsPageState } from "./useInvestmentsPage.js";
 
 interface InvestmentsHeaderProps {
+  canRecord: boolean;
   onAddMovement: () => void;
   onAddValue: () => void;
   onAddInvestment: () => void;
@@ -37,18 +38,18 @@ const NO_VALUES_TEXT = "No hay valores anotados en este período.";
 const FOOTNOTE_TAIL = "Rendimiento simple: ganancia sobre lo que tenías más lo que pusiste.";
 
 const headerSx: SxProps<Theme> = { alignItems: { xs: "stretch", md: "center" }, gap: 2, mb: 3 };
-const actionsSx: SxProps<Theme> = { gap: 1, ml: { md: "auto" }, flexWrap: "wrap" };
+const actionsSx: SxProps<Theme> = { gap: 1, ml: { md: "auto" }, flexWrap: { xs: "wrap", md: "nowrap" }, flexShrink: 0 };
 const gridSx: SxProps<Theme> = { display: "grid", gridTemplateColumns: { xs: "1fr", md: "1.2fr 1fr" }, gap: 2, mb: 3 };
 
 const deleteMessage = (asset: ManualAssetDTO | null): string =>
   (asset ? `¿Borrar «${asset.nombre}» con sus valores, aportes y retiros? Esta acción no se puede deshacer.` : "");
 
-const InvestmentsHeader = ({ onAddMovement, onAddValue, onAddInvestment }: InvestmentsHeaderProps) => (
+const InvestmentsHeader = ({ canRecord, onAddMovement, onAddValue, onAddInvestment }: InvestmentsHeaderProps) => (
   <Stack direction={{ xs: "column", md: "row" }} sx={headerSx}>
     <Typography variant="body2" color="text.secondary">{INTRO}</Typography>
     <Stack direction={{ xs: "column", sm: "row" }} sx={actionsSx}>
-      <Button variant="contained" onClick={onAddMovement} sx={tapTargetSx}>Anotar aporte</Button>
-      <Button variant="outlined" onClick={onAddValue} sx={tapTargetSx}>Anotar valor</Button>
+      <Button variant="contained" disabled={!canRecord} onClick={onAddMovement} sx={tapTargetSx}>Anotar aporte</Button>
+      <Button variant="outlined" disabled={!canRecord} onClick={onAddValue} sx={tapTargetSx}>Anotar valor</Button>
       <Button variant="outlined" startIcon={<AddIcon />} onClick={onAddInvestment} sx={tapTargetSx}>Agregar inversión</Button>
     </Stack>
   </Stack>
@@ -108,7 +109,12 @@ export const InvestmentsPage = () => {
 
   return (
     <>
-      <InvestmentsHeader onAddMovement={openMovement} onAddValue={addValue} onAddInvestment={openNewInvestment} />
+      <InvestmentsHeader
+        canRecord={assets.length > 0}
+        onAddMovement={openMovement}
+        onAddValue={addValue}
+        onAddInvestment={openNewInvestment}
+      />
       <Box>
         <InvestmentsContent page={page} onEditAsset={openEdit} />
       </Box>
