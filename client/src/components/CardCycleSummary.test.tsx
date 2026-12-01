@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { screen, waitFor } from "@testing-library/react";
+import { cleanup, screen, waitFor } from "@testing-library/react";
 import { renderWithProviders } from "../testing/renderWithProviders.js";
+import { cssFor, lastDeclaration } from "../testing/cssFor.js";
 import { CardCycleSummary } from "./CardCycleSummary.js";
 
 const statements = [
@@ -38,7 +39,10 @@ beforeEach(() => {
     return new Response(JSON.stringify(data), { status: 200, headers: { "Content-Type": "application/json" } });
   }));
 });
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
 
 describe("CardCycleSummary", () => {
   it("muestra el título, el total combinado y el desglose por banco", async () => {
@@ -49,5 +53,15 @@ describe("CardCycleSummary", () => {
     expect(screen.getByText(/ICBC/)).toBeInTheDocument();
     expect(screen.getByText(/corte 2026-07-07 · vence 2026-07-20/)).toBeInTheDocument();
     expect(await screen.findByText((text) => text.includes("≈"))).toBeInTheDocument();
+  });
+
+  it("la tarjeta no recorta el tooltip de los bancos del borde y con el mouse encima queda arriba de las vecinas", async () => {
+    renderWithProviders(<CardCycleSummary />, { route: "/" });
+    const title = await screen.findByText("A pagar al cierre");
+    const card = title.closest(".MuiCard-root");
+    if (!card) throw new Error("sin tarjeta");
+    const css = cssFor(card);
+    expect(lastDeclaration(css, "overflow")).toBe("visible");
+    expect(css).toMatch(/:hover\{[^}]*z-index:1/);
   });
 });

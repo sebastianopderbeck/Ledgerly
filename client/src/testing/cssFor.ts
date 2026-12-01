@@ -6,3 +6,6 @@ export const cssFor = (element: Element): string => {
     .split("}");
   return rules.filter((rule) => classes.some((name) => rule.includes(`.${name}`))).join("}");
 };
+
+export const lastDeclaration = (css: string, property: string): string | undefined =>
+  [...css.matchAll(new RegExp(`(?:^|[;{])${property}:([^;}]+)`, "g"))].at(-1)?.[1];

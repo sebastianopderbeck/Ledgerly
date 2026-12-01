@@ -35,7 +35,7 @@ export const Layout = ({ children }: LayoutProps) => {
       {!isMobile && <DesktopSidebar />}
       {isMobile && <Box aria-hidden sx={statusBarScrimSx} />}
       <TopActionsPill />
-      <Box component="main" sx={{ flexGrow: 1, minWidth: 0 }}>
+      <Box component="main" sx={{ flexGrow: 1, minWidth: 0, overflowX: "clip" }}>
         <Container maxWidth="lg" sx={containerSx}>
           {section && <SectionHeader section={section} />}
           {children}

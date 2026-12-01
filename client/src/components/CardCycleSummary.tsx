@@ -3,6 +3,7 @@ import { useStatements, useOficialRate } from "../api/hooks.js";
 import { formatMoney } from "../format.js";
 import { buildCardCycleSummary } from "../cardCycle.js";
 import { CardCycleChart } from "./charts/CardCycleChart.js";
+import { chartCardSx } from "./charts/chartCardSx.js";
 import { MotionBox } from "./motion/motion.js";
 import { fadeUpItem } from "./motion/variants.js";
 
@@ -15,7 +16,7 @@ export const CardCycleSummary = () => {
 
   return (
     <MotionBox variants={fadeUpItem} initial="hidden" animate="visible" sx={{ mb: 3 }}>
-      <Card>
+      <Card sx={chartCardSx}>
         <CardContent>
           <Typography variant="h6" sx={{ mb: 0.5 }}>A pagar al cierre</Typography>
           <Box sx={{ display: "flex", alignItems: "baseline", gap: 2, flexWrap: "wrap" }}>

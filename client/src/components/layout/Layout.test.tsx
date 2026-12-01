@@ -142,6 +142,11 @@ describe("Layout en mobile", () => {
     expect(cssFor(quickActions())).toContain("env(safe-area-inset-top)");
   });
 
+  it("un tooltip en el borde de la pantalla no agrega scroll horizontal a la página", () => {
+    renderLayout();
+    expect(cssFor(screen.getByRole("main"))).toContain("overflow-x:clip");
+  });
+
   it("la franja de la barra de estado es oscura también en modo claro", () => {
     localStorage.setItem("ledgerly.colorMode", JSON.stringify("light"));
     renderLayout();
