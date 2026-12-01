@@ -16,15 +16,15 @@ describe("secciones del menú", () => {
       Gastos: ["Movimientos", "Suscripciones", "Servicios", "Vencimientos"],
       Ingresos: ["Sueldo", "Flujo"],
       Deudas: ["Créditos", "Auto"],
-      Patrimonio: ["Patrimonio", "Contexto"],
+      Patrimonio: ["Patrimonio", "Inversiones", "Contexto"],
       Datos: ["Importar", "Reglas"],
     });
   });
 
   it("cada ruta está en una sola sección y las ids no se repiten", () => {
     const routes = ALL_SECTIONS.flatMap(({ tabs }) => tabs.map(({ to }) => to));
-    expect(routes).toHaveLength(13);
-    expect(new Set(routes).size).toBe(13);
+    expect(routes).toHaveLength(14);
+    expect(new Set(routes).size).toBe(14);
     expect(new Set(ALL_SECTIONS.map(({ id }) => id)).size).toBe(ALL_SECTIONS.length);
   });
 

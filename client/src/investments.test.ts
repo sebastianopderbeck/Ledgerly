@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import type { CashFlowMonthDTO, InvestmentBridge } from "@ledgerly/shared";
 import { formatMoney } from "./format.js";
 import {
-  amountIn, bridgeSteps, classLabel, fundingSummary, gainColor, gainSubtitle, investmentPeriod, otherCurrency,
+  amountIn, bridgeSteps, classLabel, investmentYears, fundingSummary, gainColor, gainSubtitle, investmentPeriod, otherCurrency,
   periodInflation, rendimientoLabel, warningLabel, yearStartOf,
 } from "./investments.js";
 
@@ -137,5 +137,15 @@ describe("formato del rendimiento", () => {
     expect(gainSubtitle(rendimiento, "ARS", 21)).toBe("+20,0% · IPC del período 21,0%");
     expect(gainSubtitle(rendimiento, "ARS", null)).toBe("+20,0%");
     expect(gainSubtitle(rendimiento, "USD", 21)).toBe("−15,0%");
+  });
+});
+
+describe("investmentYears", () => {
+  it("junta los años de valores y movimientos", () => {
+    const asset = {
+      id: "a", nombre: "A", tipo: "inversion" as const, moneda: "ARS" as const, clase: "bonos" as const,
+      valuaciones: [{ fecha: "2025-12-15", monto: 1 }], movimientos: [{ id: "m", fecha: "2026-03-01", tipo: "aporte" as const, monto: 1 }],
+    };
+    expect(investmentYears([asset])).toEqual(["2025", "2026"]);
   });
 });

@@ -1,0 +1,141 @@
+import { Alert, Box, Button, CircularProgress, Stack, Typography } from "@mui/material";
+import type { SxProps, Theme } from "@mui/material/styles";
+import AddIcon from "@mui/icons-material/Add";
+import type { ManualAssetDTO } from "@ledgerly/shared";
+import { ChartCard } from "../components/charts/ChartCard.js";
+import { InvestmentBridgeChart } from "../components/charts/InvestmentBridgeChart.js";
+import { ConfirmDialog } from "../components/ConfirmDialog.js";
+import { FiltersBar, type FilterField } from "../components/FiltersBar.js";
+import { InvestmentClassSection } from "../components/InvestmentClassSection.js";
+import { InvestmentFundingCard } from "../components/InvestmentFundingCard.js";
+import { InvestmentKpiCards } from "../components/InvestmentKpiCards.js";
+import { InvestmentMovementSheet } from "../components/InvestmentMovementSheet.js";
+import { InvestmentValueSheet } from "../components/InvestmentValueSheet.js";
+import { ManualAssetEditor } from "../components/ManualAssetEditor.js";
+import { MotionBox } from "../components/motion/motion.js";
+import { staggerContainer } from "../components/motion/variants.js";
+import { tapTargetSx } from "../components/tapTarget.js";
+import { useManualAssetEditor } from "../components/useManualAssetEditor.js";
+import { formatMoney } from "../format.js";
+import { useInvestmentsPage, type InvestmentsPageState } from "./useInvestmentsPage.js";
+
+interface InvestmentsHeaderProps {
+  onAddMovement: () => void;
+  onAddValue: () => void;
+  onAddInvestment: () => void;
+}
+
+interface InvestmentsContentProps {
+  page: InvestmentsPageState;
+  onEditAsset: (assetId: string) => void;
+}
+
+const FIELDS: FilterField[] = ["year", "currency"];
+const INTRO = "Con cuánto empezaste, cuánto pusiste y cuánto rindió lo que invertís en bonos, acciones y cripto.";
+const EMPTY_TEXT = "Anotá con cuánto empezaste el año en cada tipo y empezá a registrar tus aportes.";
+const NO_VALUES_TEXT = "No hay valores anotados en este período.";
+const FOOTNOTE_TAIL = "Rendimiento simple: ganancia sobre lo que tenías más lo que pusiste.";
+
+const headerSx: SxProps<Theme> = { alignItems: { xs: "stretch", md: "center" }, gap: 2, mb: 3 };
+const actionsSx: SxProps<Theme> = { gap: 1, ml: { md: "auto" }, flexWrap: "wrap" };
+const gridSx: SxProps<Theme> = { display: "grid", gridTemplateColumns: { xs: "1fr", md: "1.2fr 1fr" }, gap: 2, mb: 3 };
+
+const deleteMessage = (asset: ManualAssetDTO | null): string =>
+  (asset ? `¿Borrar «${asset.nombre}» con sus valores, aportes y retiros? Esta acción no se puede deshacer.` : "");
+
+const InvestmentsHeader = ({ onAddMovement, onAddValue, onAddInvestment }: InvestmentsHeaderProps) => (
+  <Stack direction={{ xs: "column", md: "row" }} sx={headerSx}>
+    <Typography variant="body2" color="text.secondary">{INTRO}</Typography>
+    <Stack direction={{ xs: "column", sm: "row" }} sx={actionsSx}>
+      <Button variant="contained" onClick={onAddMovement} sx={tapTargetSx}>Anotar aporte</Button>
+      <Button variant="outlined" onClick={onAddValue} sx={tapTargetSx}>Anotar valor</Button>
+      <Button variant="outlined" startIcon={<AddIcon />} onClick={onAddInvestment} sx={tapTargetSx}>Agregar inversión</Button>
+    </Stack>
+  </Stack>
+);
+
+const InvestmentsContent = ({ page, onEditAsset }: InvestmentsContentProps) => {
+  const { data, isLoading, error, assets, currency, funding, steps, inflacion, yearOptions, openValue } = page;
+
+  if (isLoading) return <CircularProgress />;
+  if (error) return <Alert severity="error">{error.message}</Alert>;
+  if (!data) return <Typography color="text.secondary">{EMPTY_TEXT}</Typography>;
+
+  const filters = <FiltersBar fields={FIELDS} yearOptions={yearOptions} />;
+  if (data.clases.length === 0) {
+    return (
+      <>
+        {filters}
+        <Typography color="text.secondary">{NO_VALUES_TEXT}</Typography>
+      </>
+    );
+  }
+
+  const footnote = `Valuado con dólar MEP (${formatMoney(data.mep.valor, "ARS")} al ${data.mep.fecha}). ${FOOTNOTE_TAIL}`;
+  const fundingCard = funding && <InvestmentFundingCard summary={funding} />;
+
+  return (
+    <>
+      {filters}
+      <InvestmentKpiCards total={data.total} currency={currency} inflacion={inflacion} />
+      <MotionBox variants={staggerContainer} initial="hidden" animate="visible" sx={gridSx}>
+        <ChartCard title="Cómo llegaste a lo que tenés">
+          <InvestmentBridgeChart steps={steps} currency={currency} />
+        </ChartCard>
+        {fundingCard}
+      </MotionBox>
+      <InvestmentClassSection
+        clases={data.clases}
+        total={data.total}
+        assets={assets}
+        currency={currency}
+        onEditAsset={onEditAsset}
+        onAddValue={openValue}
+      />
+      <Typography variant="caption" color="text.secondary" sx={{ display: "block", mt: 2 }}>{footnote}</Typography>
+    </>
+  );
+};
+
+export const InvestmentsPage = () => {
+  const page = useInvestmentsPage();
+  const { assets, today, yearStart, movementOpen, valueTarget, openMovement, closeMovement, openValue, closeValue } = page;
+  const {
+    open, asset, presetTipo, error, saving, pendingDelete,
+    openNewInvestment, openEdit, close, save, askDelete, cancelDelete, confirmDelete, deleteValuation, deleteMovement,
+  } = useManualAssetEditor(assets);
+  const addValue = () => openValue();
+
+  return (
+    <>
+      <InvestmentsHeader onAddMovement={openMovement} onAddValue={addValue} onAddInvestment={openNewInvestment} />
+      <Box>
+        <InvestmentsContent page={page} onEditAsset={openEdit} />
+      </Box>
+      <InvestmentMovementSheet open={movementOpen} assets={assets} today={today} onClose={closeMovement} />
+      <InvestmentValueSheet open={valueTarget.open} assets={assets} assetId={valueTarget.assetId} today={today} onClose={closeValue} />
+      <ManualAssetEditor
+        open={open}
+        asset={asset}
+        today={today}
+        yearStart={yearStart}
+        presetTipo={presetTipo}
+        error={error}
+        saving={saving}
+        onClose={close}
+        onSave={save}
+        onDelete={askDelete}
+        onDeleteValuation={deleteValuation}
+        onDeleteMovement={deleteMovement}
+      />
+      <ConfirmDialog
+        open={pendingDelete !== null}
+        title="Borrar inversión"
+        message={deleteMessage(pendingDelete)}
+        confirmLabel="Borrar"
+        onConfirm={confirmDelete}
+        onClose={cancelDelete}
+      />
+    </>
+  );
+};

@@ -1,8 +1,8 @@
 import {
   INVESTMENT_CLASS_LABELS, type CashFlowMonthDTO, type Currency, type InflationRateDTO, type InvestmentBridge,
-  type InvestmentClass, type InvestmentWarning, type Money,
+  type InvestmentClass, type InvestmentWarning, type ManualAssetDTO, type Money,
 } from "@ledgerly/shared";
-import type { YearSelection } from "./filters/globalFilters.js";
+import { yearsOf, type YearSelection } from "./filters/globalFilters.js";
 import { formatMoney, formatPercent, formatSignedPercent } from "./format.js";
 import { formatDayOfMonthLong, formatMonthYear, monthOf } from "./isoDate.js";
 
@@ -147,3 +147,6 @@ export function warningLabel(aviso: InvestmentWarning, bridge: InvestmentBridge,
   if (aviso === "aportes_sin_valor") return `+ ${formatMoney(amountIn(bridge.sinValuar, currency), currency)} sin valuar`;
   return bridge.hoyFecha ? `Último valor: ${formatDayOfMonthLong(bridge.hoyFecha)}` : "Sin valor anotado";
 }
+
+export const investmentYears = (assets: ManualAssetDTO[]): string[] =>
+  yearsOf(assets.flatMap(({ valuaciones, movimientos }) => [...valuaciones, ...movimientos].map(({ fecha }) => fecha)));

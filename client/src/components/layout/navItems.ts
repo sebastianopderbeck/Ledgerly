@@ -4,6 +4,7 @@ import AccountBalanceOutlinedIcon from "@mui/icons-material/AccountBalanceOutlin
 import DirectionsCarOutlinedIcon from "@mui/icons-material/DirectionsCarOutlined";
 import PaymentsOutlinedIcon from "@mui/icons-material/PaymentsOutlined";
 import InsightsOutlinedIcon from "@mui/icons-material/InsightsOutlined";
+import ShowChartOutlinedIcon from "@mui/icons-material/ShowChartOutlined";
 import ReceiptLongOutlinedIcon from "@mui/icons-material/ReceiptLongOutlined";
 import RuleOutlinedIcon from "@mui/icons-material/RuleOutlined";
 import AccountBalanceWalletOutlinedIcon from "@mui/icons-material/AccountBalanceWalletOutlined";
@@ -70,6 +71,7 @@ export const NAV_SECTIONS: NavSection[] = [
     icon: AccountBalanceWalletOutlinedIcon,
     tabs: [
       { to: "/patrimonio", label: "Patrimonio", icon: AccountBalanceWalletOutlinedIcon },
+      { to: "/inversiones", label: "Inversiones", icon: ShowChartOutlinedIcon },
       { to: "/contexto", label: "Contexto", icon: InsightsOutlinedIcon },
     ],
   },
