@@ -82,6 +82,20 @@ export class OcrFailedError extends IngestionError {
   }
 }
 
+export class UnreadableImageError extends IngestionError {
+  constructor() {
+    super("La imagen está dañada o no se puede leer");
+    this.name = "UnreadableImageError";
+  }
+}
+
+export class ImageTooLargeError extends IngestionError {
+  constructor() {
+    super("La imagen es demasiado grande para leerla");
+    this.name = "ImageTooLargeError";
+  }
+}
+
 export class UnrecognizedCouponImageError extends IngestionError {
   constructor() {
     super("No se reconoció la captura del cupón");

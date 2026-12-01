@@ -6,9 +6,9 @@ import { FAKE_RECEIVED_AT, fakeMailClient, fakePdfBytes, pdfPart } from "../test
 import { GmailApiError, GmailAuthError } from "../gmail/gmailClient.js";
 import { MailAttachmentModel, MailSyncRunModel } from "../db/models.js";
 import {
-  CouponImageMismatchError, CouponImageTotalsError, EncryptedPdfError, InvalidAutoCouponError, InvalidCouponError, InvalidPayslipError,
-  InvalidStatementDatesError, MissingPreviousCouponError, NoTransactionsError, OcrFailedError, OcrUnavailableError,
-  UnrecognizedCouponImageError, UnsupportedFormatError,
+  CouponImageMismatchError, CouponImageTotalsError, EncryptedPdfError, ImageTooLargeError, InvalidAutoCouponError, InvalidCouponError,
+  InvalidPayslipError, InvalidStatementDatesError, MissingPreviousCouponError, NoTransactionsError, OcrFailedError, OcrUnavailableError,
+  UnreadableImageError, UnrecognizedCouponImageError, UnsupportedFormatError,
 } from "../ingestion/errors.js";
 import { MAX_PDF_BYTES, type ImportPdfInput, type ImportPdfOutcome } from "../import/importPdf.js";
 import type { MailClient } from "./mailClient.js";
@@ -120,6 +120,13 @@ describe("classifyImportError", () => {
     expect(classifyImportError(new MissingPreviousCouponError())).toMatchObject({ outcome: "skipped", kind: "coupon" });
     expect(classifyImportError(new UnrecognizedCouponImageError()))
       .toEqual({ outcome: "skipped", detail: "No se reconoció la captura del cupón", kind: null });
+  });
+
+  it("una imagen dañada o demasiado grande es omitida para no releerla", () => {
+    expect(classifyImportError(new UnreadableImageError()))
+      .toEqual({ outcome: "skipped", detail: "La imagen está dañada o no se puede leer", kind: null });
+    expect(classifyImportError(new ImageTooLargeError()))
+      .toEqual({ outcome: "skipped", detail: "La imagen es demasiado grande para leerla", kind: null });
   });
 
   it("un OCR que no anduvo es fallido para reintentarlo", () => {

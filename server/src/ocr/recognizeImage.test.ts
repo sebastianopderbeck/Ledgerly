@@ -91,6 +91,11 @@ describe("recognizeImage con Google Vision", () => {
     expect(await recognizeImage(new Uint8Array([1]), "cupon.png", google(fetch))).toEqual([{ text: "Hola", x: 0.1, y: 0.2, height: 0.2 }]);
   });
 
+  it("una foto sin texto devuelve una lista vacía, como el OCR de macOS", async () => {
+    const fetch = vi.fn(async () => new Response(JSON.stringify({ responses: [{}] }), { status: 200 }));
+    expect(await recognizeImage(new Uint8Array([1]), "foto.jpg", google(fetch))).toEqual([]);
+  });
+
   it.each(["foto.heic", "IMG_1234.HEIC", "foto.heif"])("rechaza %s sin llamar a Google", async (fileName) => {
     const fetch = vi.fn();
     await expect(recognizeImage(new Uint8Array([1]), fileName, google(fetch))).rejects.toBeInstanceOf(UnsupportedImageFormatError);

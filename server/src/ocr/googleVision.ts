@@ -1,8 +1,10 @@
-import { OcrFailedError } from "../ingestion/errors.js";
+import { ImageTooLargeError, OcrFailedError, UnreadableImageError } from "../ingestion/errors.js";
 import type { OcrObservation } from "./recognizeImage.js";
 
 export const GOOGLE_VISION_URL = "https://vision.googleapis.com/v1/images:annotate";
 export const GOOGLE_VISION_TIMEOUT_MS = 30_000;
+export const GOOGLE_VISION_MAX_REQUEST_BYTES = 10 * 1024 * 1024;
+const INVALID_ARGUMENT_CODE = 3;
 
 interface Vertex {
   x?: number;
@@ -22,7 +24,7 @@ interface Page {
 
 export interface AnnotateResult {
   fullTextAnnotation?: { pages?: Page[] };
-  error?: { message?: string };
+  error?: { code?: number; message?: string };
 }
 
 interface AnnotateResponse {
@@ -48,7 +50,8 @@ const wordObservation = (word: Word, width: number, height: number): OcrObservat
 };
 
 export function observationsFromAnnotation(result: AnnotateResult): OcrObservation[] {
-  const page = result.fullTextAnnotation?.pages?.[0];
+  if (!result.fullTextAnnotation) return [];
+  const page = result.fullTextAnnotation.pages?.[0];
   if (!page?.width || !page.height) throw new OcrFailedError();
   const { width, height } = page;
   return (page.blocks ?? [])
@@ -58,10 +61,16 @@ export function observationsFromAnnotation(result: AnnotateResult): OcrObservati
     .filter((observation): observation is OcrObservation => observation !== null);
 }
 
-const failed = (detail: string): OcrFailedError => {
+const logged = <T extends Error>(error: T, detail: string): T => {
   console.error(`OCR (Google Vision): ${detail}`);
-  return new OcrFailedError();
+  return error;
 };
+
+const failed = (detail: string): OcrFailedError => logged(new OcrFailedError(), detail);
+
+const unreadable = (detail: string): UnreadableImageError => logged(new UnreadableImageError(), detail);
+
+const isUnreadableImage = (result: AnnotateResult | undefined): boolean => result?.error?.code === INVALID_ARGUMENT_CODE;
 
 export async function recognizeWithGoogleVision(
   data: Uint8Array, { apiKey, fetch, timeoutMs }: GoogleVisionDeps,
@@ -69,6 +78,7 @@ export async function recognizeWithGoogleVision(
   const body = JSON.stringify({
     requests: [{ image: { content: Buffer.from(data).toString("base64") }, features: [{ type: "DOCUMENT_TEXT_DETECTION" }] }],
   });
+  if (body.length > GOOGLE_VISION_MAX_REQUEST_BYTES) throw new ImageTooLargeError();
   const response = await fetch(`${GOOGLE_VISION_URL}?key=${encodeURIComponent(apiKey)}`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -80,6 +90,7 @@ export async function recognizeWithGoogleVision(
   const payload = (await response.json().catch(() => null)) as AnnotateResponse | null;
   const result = payload?.responses?.[0];
   const errorMessage = payload?.error?.message ?? result?.error?.message;
+  if (response.ok && isUnreadableImage(result)) throw unreadable(`${response.status} ${errorMessage ?? "imagen inválida"}`);
   if (!response.ok || !result || errorMessage) throw failed(`${response.status} ${errorMessage ?? "respuesta sin resultados"}`);
   return observationsFromAnnotation(result);
 }
