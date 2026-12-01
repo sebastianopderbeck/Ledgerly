@@ -54,8 +54,14 @@ export function readIcloudConfig(env: NodeJS.ProcessEnv): IcloudConfig | null {
 
 export const OWNER_EMAIL_VAR = "OWNER_EMAIL";
 
+const ICLOUD_MAIL_DOMAIN = "icloud.com";
+
+const icloudAddressOf = (user: string): string => (user === "" || user.includes("@") ? user : `${user}@${ICLOUD_MAIL_DOMAIN}`);
+
 export function icloudSelfAddresses(env: NodeJS.ProcessEnv): string[] {
-  const addresses = [valueOf(env, ICLOUD_USER_VAR), valueOf(env, OWNER_EMAIL_VAR)].map(normalizeEmail).filter((address) => address !== "");
+  const addresses = [icloudAddressOf(valueOf(env, ICLOUD_USER_VAR)), valueOf(env, OWNER_EMAIL_VAR)]
+    .map(normalizeEmail)
+    .filter((address) => address !== "");
   return [...new Set(addresses)];
 }
 

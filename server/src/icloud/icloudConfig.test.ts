@@ -113,6 +113,11 @@ describe("icloudSelfAddresses", () => {
     expect(icloudSelfAddresses({ ICLOUD_USER: "usuario@icloud.com", OWNER_EMAIL: "  " })).toEqual(["usuario@icloud.com"]);
   });
 
+  it("una cuenta sin dominio, como acepta el login de iCloud, cuenta como @icloud.com", () => {
+    expect(icloudSelfAddresses({ ICLOUD_USER: " Usuario ", OWNER_EMAIL: "owner@example.com" }))
+      .toEqual(["usuario@icloud.com", "owner@example.com"]);
+  });
+
   it("si las dos son la misma queda una sola", () => {
     expect(icloudSelfAddresses({ ICLOUD_USER: "misma@icloud.com", OWNER_EMAIL: "MISMA@icloud.com" })).toEqual(["misma@icloud.com"]);
   });
