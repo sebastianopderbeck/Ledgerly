@@ -2,7 +2,8 @@ import { describe, it, expect } from "vitest";
 import type { CashFlowMonthDTO, InvestmentBridge } from "@ledgerly/shared";
 import { formatMoney } from "./format.js";
 import {
-  bridgeSteps, classLabel, fundingSummary, gainColor, investmentPeriod, periodInflation, warningLabel, yearStartOf,
+  amountIn, bridgeSteps, classLabel, fundingSummary, gainColor, gainSubtitle, investmentPeriod, otherCurrency,
+  periodInflation, rendimientoLabel, warningLabel, yearStartOf,
 } from "./investments.js";
 
 const TODAY = "2026-12-01";
@@ -116,5 +117,25 @@ describe("etiquetas", () => {
     const conAviso = bridge({ sinValuar: money(500_000), hoyFecha: "2026-10-15" });
     expect(warningLabel("aportes_sin_valor", conAviso, "ARS")).toBe(`+ ${formatMoney(500_000, "ARS")} sin valuar`);
     expect(warningLabel("valor_viejo", conAviso, "ARS")).toBe("Último valor: 15 de octubre");
+  });
+});
+
+describe("formato del rendimiento", () => {
+  it("amountIn y otherCurrency eligen la moneda", () => {
+    expect(amountIn(money(2000), "USD")).toBe(2);
+    expect(otherCurrency("ARS")).toBe("USD");
+    expect(otherCurrency("USD")).toBe("ARS");
+  });
+
+  it("rendimientoLabel muestra el signo o una raya sin dato", () => {
+    expect(rendimientoLabel(0.2)).toBe("+20,0%");
+    expect(rendimientoLabel(null)).toBe("—");
+  });
+
+  it("gainSubtitle compara con el IPC solo en pesos", () => {
+    const rendimiento = { ars: 0.2, usd: -0.15 };
+    expect(gainSubtitle(rendimiento, "ARS", 21)).toBe("+20,0% · IPC del período 21,0%");
+    expect(gainSubtitle(rendimiento, "ARS", null)).toBe("+20,0%");
+    expect(gainSubtitle(rendimiento, "USD", 21)).toBe("−15,0%");
   });
 });

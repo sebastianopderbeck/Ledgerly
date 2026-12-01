@@ -1,9 +1,9 @@
 import {
   INVESTMENT_CLASS_LABELS, type CashFlowMonthDTO, type Currency, type InflationRateDTO, type InvestmentBridge,
-  type InvestmentClass, type InvestmentWarning,
+  type InvestmentClass, type InvestmentWarning, type Money,
 } from "@ledgerly/shared";
 import type { YearSelection } from "./filters/globalFilters.js";
-import { formatMoney } from "./format.js";
+import { formatMoney, formatPercent, formatSignedPercent } from "./format.js";
 import { formatDayOfMonthLong, formatMonthYear, monthOf } from "./isoDate.js";
 
 export interface InvestmentPeriod {
@@ -108,7 +108,22 @@ export function periodInflation(inflation: InflationRateDTO[], desde: string, ha
   return (factor - 1) * 100;
 }
 
-const pick = (money: { ars: number; usd: number }, currency: Currency): number => (currency === "USD" ? money.usd : money.ars);
+export const amountIn = (money: Money, currency: Currency): number => (currency === "USD" ? money.usd : money.ars);
+
+
+export const otherCurrency = (currency: Currency): Currency => (currency === "USD" ? "ARS" : "USD");
+
+export const rendimientoLabel = (rendimiento: number | null): string =>
+  (rendimiento === null ? "—" : formatSignedPercent(rendimiento * 100));
+
+export function gainSubtitle(
+  rendimiento: InvestmentBridge["rendimiento"],
+  currency: Currency,
+  inflacion: number | null,
+): string {
+  const base = rendimientoLabel(currency === "USD" ? rendimiento.usd : rendimiento.ars);
+  return currency === "ARS" && inflacion !== null ? `${base} · IPC del período ${formatPercent(inflacion)}` : base;
+}
 
 const step = (paso: BridgeStepName, desde: number, delta: number): BridgeStep => ({
   paso,
@@ -118,17 +133,17 @@ const step = (paso: BridgeStepName, desde: number, delta: number): BridgeStep =>
 });
 
 export function bridgeSteps(bridge: InvestmentBridge, currency: Currency): BridgeStep[] {
-  const inicio = pick(bridge.inicio, currency);
-  const aporteNeto = pick(bridge.aporteNeto, currency);
+  const inicio = amountIn(bridge.inicio, currency);
+  const aporteNeto = amountIn(bridge.aporteNeto, currency);
   return [
     step("Inicio", 0, inicio),
     step("Aportes", inicio, aporteNeto),
-    step("Rendimiento", inicio + aporteNeto, pick(bridge.ganancia, currency)),
-    step("Hoy", 0, pick(bridge.hoy, currency)),
+    step("Rendimiento", inicio + aporteNeto, amountIn(bridge.ganancia, currency)),
+    step("Hoy", 0, amountIn(bridge.hoy, currency)),
   ];
 }
 
 export function warningLabel(aviso: InvestmentWarning, bridge: InvestmentBridge, currency: Currency): string {
-  if (aviso === "aportes_sin_valor") return `+ ${formatMoney(pick(bridge.sinValuar, currency), currency)} sin valuar`;
+  if (aviso === "aportes_sin_valor") return `+ ${formatMoney(amountIn(bridge.sinValuar, currency), currency)} sin valuar`;
   return bridge.hoyFecha ? `Último valor: ${formatDayOfMonthLong(bridge.hoyFecha)}` : "Sin valor anotado";
 }
