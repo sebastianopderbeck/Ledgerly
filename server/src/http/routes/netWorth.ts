@@ -2,7 +2,7 @@ import { Router } from "express";
 import { isValidObjectId, type Types } from "mongoose";
 import { userIdOf } from "../../auth/requireUser.js";
 import {
-  investmentMovementCreateSchema, isoDateSchema, manualAssetCreateSchema, manualAssetUpdateSchema, type AssetValuationDTO, type Currency,
+  investmentMovementCreateSchema, investmentMovementUpdateSchema, isoDateSchema, manualAssetCreateSchema, manualAssetUpdateSchema, type AssetValuationDTO, type Currency,
   type InvestmentClass, type ManualAssetType,
 } from "@ledgerly/shared";
 import { HttpError, asyncHandler } from "../errors.js";
@@ -191,6 +191,19 @@ netWorthRouter.post("/assets/:id/movements", asyncHandler(async (req, res) => {
   }
   await doc.save();
   res.status(201).json(toManualAssetDTO(doc));
+}));
+
+netWorthRouter.patch("/assets/:id/movements/:movementId", asyncHandler(async (req, res) => {
+  const parsed = investmentMovementUpdateSchema.safeParse(req.body ?? {});
+  if (!parsed.success) throw new HttpError(400, INVALID_MOVEMENT);
+  const { fecha, tipo, monto } = parsed.data;
+  if (fecha > todayIso()) throw new HttpError(400, FUTURE_MOVEMENT);
+  const doc = await findAsset(req.params.id, userIdOf(req));
+  const movimiento = doc.movimientos.find(({ _id }) => _id.toString() === req.params.movementId);
+  if (!movimiento) throw new HttpError(404, MOVEMENT_NOT_FOUND);
+  movimiento.set({ fecha, tipo, monto });
+  await doc.save();
+  res.json(toManualAssetDTO(doc));
 }));
 
 netWorthRouter.delete("/assets/:id/movements/:movementId", asyncHandler(async (req, res) => {

@@ -283,6 +283,42 @@ describe("inversiones: clase y movimientos", () => {
     expect(missing.body.error).toBe("Movimiento no encontrado");
   });
 
+  const patchMovement = (id: string, movementId: string, body: object) =>
+    auth.api.patch(`/api/net-worth/assets/${id}/movements/${movementId}`).send(body);
+
+  it("corrige un movimiento y conserva su id", async () => {
+    const { id, movimientos, valuaciones } = await createdBinance({ aporteInicial: true });
+    const res = await patchMovement(id, movimientos[0].id, { fecha: "2026-10-02", tipo: "retiro", monto: 300 });
+    expect(res.status).toBe(200);
+    expect(res.body.movimientos).toEqual([{ id: movimientos[0].id, fecha: "2026-10-02", tipo: "retiro", monto: 300 }]);
+    expect(res.body.valuaciones).toEqual(valuaciones);
+  });
+
+  it.each([
+    ["un monto en cero", { fecha: "2026-10-02", tipo: "aporte", monto: 0 }, "Datos del movimiento inválidos"],
+    ["un campo de más", { fecha: "2026-10-02", tipo: "aporte", monto: 1, valor: 1 }, "Datos del movimiento inválidos"],
+    ["una fecha futura", { fecha: "2026-10-04", tipo: "aporte", monto: 1 }, "La fecha del movimiento no puede ser futura"],
+  ])("al corregir rechaza %s con 400", async (_caso, body, mensaje) => {
+    const { id, movimientos } = await createdBinance({ aporteInicial: true });
+    const res = await patchMovement(id, movimientos[0].id, body);
+    expect(res.status).toBe(400);
+    expect(res.body.error).toBe(mensaje);
+  });
+
+  it("al corregir, un movimiento de otra inversión o inexistente responde 404", async () => {
+    const { id } = await createdBinance({ aporteInicial: true });
+    const otra = await createdBinance({ nombre: "Otra", aporteInicial: true });
+    const body = { fecha: "2026-10-02", tipo: "aporte", monto: 1 };
+    const ajeno = await patchMovement(id, otra.movimientos[0].id, body);
+    expect(ajeno.status).toBe(404);
+    expect(ajeno.body.error).toBe("Movimiento no encontrado");
+    const intacta = await ManualAssetModel.findOne({ _id: otra.id, userId: auth.userId }).lean();
+    expect(intacta?.movimientos.map(({ fecha, tipo, monto }) => ({ fecha, tipo, monto })))
+      .toEqual(otra.movimientos.map(({ fecha, tipo, monto }) => ({ fecha, tipo, monto })));
+    expect((await patchMovement(id, MISSING_ID, body)).status).toBe(404);
+    expect((await patchMovement(MISSING_ID, MISSING_ID, body)).status).toBe(404);
+  });
+
   it("pasar a inversión exige clase", async () => {
     const { id } = await createdAhorros();
     const sinClase = await patchAsset(id, { tipo: "inversion" });
