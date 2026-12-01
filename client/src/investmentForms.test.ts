@@ -1,7 +1,8 @@
 import { describe, it, expect } from "vitest";
-import { BINANCE, BONOS } from "./testing/investmentFixtures.js";
+import { BINANCE, BONOS, shown } from "./testing/investmentFixtures.js";
 import {
-  investmentOptions, movementDraftFrom, movementRequest, valueDraftFrom, valueRequest, type MovementDraft,
+  correctionDraft, correctionTitle, deleteValuationMessage, investmentOptions, movementDraftFrom, movementRequest,
+  valuationRows, valueDraftFrom, valueRequest, type MovementDraft,
 } from "./investmentForms.js";
 
 const TODAY = "2026-12-01";
@@ -61,5 +62,39 @@ describe("valueDraftFrom y valueRequest", () => {
     });
     expect(valueRequest({ assetId: "", fecha: TODAY, valor: "1" }, TODAY)).toBeNull();
     expect(valueRequest({ assetId: "a-bonos", fecha: TODAY, valor: "" }, TODAY)).toBeNull();
+  });
+});
+
+describe("valuationRows", () => {
+  it("lista los valores de la inversión del más nuevo al más viejo", () => {
+    expect(valuationRows([BONOS, BINANCE], "a-bonos")).toEqual([
+      { fecha: "2026-11-30", monto: 1800000, borrable: true },
+      { fecha: "2026-01-01", monto: 1000000, borrable: true },
+    ]);
+  });
+
+  it("no deja borrar la única valuación", () => {
+    const unica = { ...BONOS, valuaciones: [{ fecha: "2026-01-01", monto: 1000000 }] };
+    expect(valuationRows([unica], "a-bonos")).toEqual([{ fecha: "2026-01-01", monto: 1000000, borrable: false }]);
+  });
+
+  it("sin inversión elegida no hay filas", () => {
+    expect(valuationRows([BONOS], "")).toEqual([]);
+  });
+});
+
+describe("correctionDraft", () => {
+  it("carga la fecha y el monto del valor a corregir", () => {
+    expect(correctionDraft("a-bonos", { fecha: "2026-01-01", monto: 1000000 })).toEqual({
+      assetId: "a-bonos", fecha: "2026-01-01", valor: "1.000.000",
+    });
+  });
+});
+
+describe("textos de la corrección y el borrado", () => {
+  it("nombra la fecha y el monto", () => {
+    expect(correctionTitle("2026-01-01")).toBe("Corregir valor del 2026-01-01");
+    expect(shown(deleteValuationMessage({ fecha: "2026-11-30", monto: 1800000 }, "ARS")))
+      .toBe("¿Borrar el valor del 2026-11-30 ($ 1.800.000,00)?");
   });
 });

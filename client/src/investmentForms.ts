@@ -1,9 +1,10 @@
 import type {
-  Currency, InvestmentMovementCreateDTO, InvestmentMovementType, ManualAssetDTO, ManualAssetUpdateDTO,
+  AssetValuationDTO, Currency, InvestmentMovementCreateDTO, InvestmentMovementType, ManualAssetDTO, ManualAssetUpdateDTO,
 } from "@ledgerly/shared";
+import { formatMoney } from "./format.js";
 import { classLabel } from "./investments.js";
 import { formatMoneyInput, parseMoneyInput } from "./moneyInput.js";
-import { latestValuation } from "./netWorth.js";
+import { latestValuation, valuationsNewestFirst } from "./netWorth.js";
 
 export interface InvestmentOption {
   id: string;
@@ -22,6 +23,12 @@ export interface ValueDraft {
   assetId: string;
   fecha: string;
   valor: string;
+}
+
+export interface ValuationRow {
+  fecha: string;
+  monto: number;
+  borrable: boolean;
 }
 
 export interface MovementRequest {
@@ -92,3 +99,19 @@ export function valueRequest(draft: ValueDraft, today: string): ValueRequest | n
   if (draft.assetId === "" || monto === null || !isValidDate(draft.fecha, today)) return null;
   return { id: draft.assetId, body: { valuacion: { fecha: draft.fecha, monto } } };
 }
+
+export function valuationRows(assets: ManualAssetDTO[], assetId: string): ValuationRow[] {
+  const asset = findAsset(assets, assetId);
+  if (!asset) return [];
+  const borrable = asset.valuaciones.length > 1;
+  return valuationsNewestFirst(asset).map(({ fecha, monto }) => ({ fecha, monto, borrable }));
+}
+
+export const correctionDraft = (assetId: string, { fecha, monto }: AssetValuationDTO): ValueDraft => ({
+  assetId, fecha, valor: formatMoneyInput(monto),
+});
+
+export const correctionTitle = (fecha: string): string => `Corregir valor del ${fecha}`;
+
+export const deleteValuationMessage = ({ fecha, monto }: AssetValuationDTO, moneda: Currency): string =>
+  `¿Borrar el valor del ${fecha} (${formatMoney(monto, moneda)})?`;
