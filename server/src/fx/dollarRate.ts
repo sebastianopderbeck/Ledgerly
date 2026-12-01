@@ -1,4 +1,6 @@
-const BASE = "https://api.argentinadatos.com/v1/cotizaciones/dolares/oficial";
+const BASE = "https://api.argentinadatos.com/v1/cotizaciones/dolares";
+
+type Casa = "oficial" | "bolsa";
 
 interface Cotizacion {
   compra: number;
@@ -15,11 +17,11 @@ function shiftDate(iso: string, days: number): string {
   return `${dt.getUTCFullYear()}-${mm}-${dd}`;
 }
 
-export async function fetchOficialRate(dateIso: string, maxLookbackDays = 7): Promise<number | null> {
+async function fetchDollarRate(casa: Casa, dateIso: string, maxLookbackDays: number): Promise<number | null> {
   for (let back = 0; back <= maxLookbackDays; back += 1) {
     const [y, m, d] = shiftDate(dateIso, -back).split("-");
     try {
-      const res = await fetch(`${BASE}/${y}/${m}/${d}`);
+      const res = await fetch(`${BASE}/${casa}/${y}/${m}/${d}`);
       if (!res.ok) continue;
       const body = (await res.json()) as Cotizacion | null;
       if (body && typeof body.venta === "number") return body.venta;
@@ -28,4 +30,12 @@ export async function fetchOficialRate(dateIso: string, maxLookbackDays = 7): Pr
     }
   }
   return null;
+}
+
+export function fetchOficialRate(dateIso: string, maxLookbackDays = 7): Promise<number | null> {
+  return fetchDollarRate("oficial", dateIso, maxLookbackDays);
+}
+
+export function fetchMepRate(dateIso: string, maxLookbackDays = 7): Promise<number | null> {
+  return fetchDollarRate("bolsa", dateIso, maxLookbackDays);
 }

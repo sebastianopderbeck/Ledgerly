@@ -248,6 +248,7 @@ export const rateRefreshCountSchema = z.object({
 export const macroRefreshDtoSchema = z.object({
   series: z.object({
     usdOficial: z.number(),
+    usdMep: z.number(),
     uva: z.number(),
     tasa30: z.number(),
     rem12m: z.number(),

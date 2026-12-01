@@ -9,6 +9,7 @@ export async function refreshMacroData(userId: Types.ObjectId): Promise<MacroRef
   return {
     series: {
       usdOficial: series.usd_oficial,
+      usdMep: series.usd_mep,
       uva: series.uva,
       tasa30: series.tasa30,
       rem12m: series.rem_12m,

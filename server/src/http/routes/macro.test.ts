@@ -5,6 +5,7 @@ import { TEST_AUTH_CONFIG, withAuthedApi } from "../../testing/auth.js";
 vi.mock("../../fx/macroSources.js", () => ({
   MACRO_START: "2025-01-01",
   fetchOficialSeries: vi.fn(),
+  fetchMepSeries: vi.fn(),
   fetchUvaSeries: vi.fn(),
   fetchTasa30Series: vi.fn(),
   fetchRem12mSeries: vi.fn(),
@@ -12,7 +13,7 @@ vi.mock("../../fx/macroSources.js", () => ({
 vi.mock("../../fx/inflationRate.js", () => ({ fetchInflationSeries: vi.fn() }));
 vi.mock("../../fx/dollarRate.js", () => ({ fetchOficialRate: vi.fn() }));
 
-import { fetchOficialSeries, fetchRem12mSeries, fetchTasa30Series, fetchUvaSeries } from "../../fx/macroSources.js";
+import { fetchMepSeries, fetchOficialSeries, fetchRem12mSeries, fetchTasa30Series, fetchUvaSeries } from "../../fx/macroSources.js";
 import { fetchInflationSeries } from "../../fx/inflationRate.js";
 import { fetchOficialRate } from "../../fx/dollarRate.js";
 import { InflationRateModel, MacroSeriesModel, MortgageCouponModel } from "../../db/models.js";
@@ -25,6 +26,7 @@ const auth = withAuthedApi(app);
 
 const mockedUsd = vi.mocked(fetchOficialSeries);
 const mockedUva = vi.mocked(fetchUvaSeries);
+const mockedMep = vi.mocked(fetchMepSeries);
 const mockedTasa = vi.mocked(fetchTasa30Series);
 const mockedRem = vi.mocked(fetchRem12mSeries);
 const mockedInflacion = vi.mocked(fetchInflationSeries);
@@ -65,6 +67,7 @@ describe("POST /api/macro/refresh", () => {
   beforeEach(async () => {
     mockedUsd.mockResolvedValue([{ fecha: "2025-01-02", valor: 1010 }, { fecha: "2025-01-03", valor: 1015 }]);
     mockedUva.mockResolvedValue([{ fecha: "2025-01-02", valor: 1250.3 }]);
+    mockedMep.mockResolvedValue([{ fecha: "2025-01-02", valor: 1180 }]);
     mockedTasa.mockResolvedValue([{ fecha: "2025-01-02", valor: 29.1 }]);
     mockedRem.mockResolvedValue([{ fecha: "2025-01-31", valor: 25 }]);
     mockedInflacion.mockResolvedValue([{ periodo: "2025-01", variacionMensual: 2.2 }]);
@@ -81,7 +84,7 @@ describe("POST /api/macro/refresh", () => {
 
     expect(res.status).toBe(200);
     expect(res.body).toEqual({
-      series: { usdOficial: 2, uva: 1, tasa30: 1, rem12m: 1, inflacion: 1 },
+      series: { usdOficial: 2, usdMep: 1, uva: 1, tasa30: 1, rem12m: 1, inflacion: 1 },
       tipoCambio: {
         cupones: { updated: 1, skipped: 0 },
         auto: { updated: 0, skipped: 0 },
@@ -95,7 +98,7 @@ describe("POST /api/macro/refresh", () => {
 
     await auth.api.post("/api/macro/refresh");
 
-    expect(await MacroSeriesModel.countDocuments()).toBe(5);
+    expect(await MacroSeriesModel.countDocuments()).toBe(6);
     expect(await InflationRateModel.countDocuments()).toBe(1);
     const cupon = await MortgageCouponModel.findOne({ userId: auth.userId, cuotaNro: 1 });
     expect(cupon?.tipoCambioUsd).toBe(1350);
@@ -106,6 +109,6 @@ describe("POST /api/macro/refresh", () => {
     await auth.api.post("/api/macro/refresh");
     await auth.api.post("/api/macro/refresh");
 
-    expect(await MacroSeriesModel.countDocuments()).toBe(5);
+    expect(await MacroSeriesModel.countDocuments()).toBe(6);
   });
 });
