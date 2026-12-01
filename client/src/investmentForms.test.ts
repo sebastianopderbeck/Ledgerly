@@ -1,8 +1,9 @@
 import { describe, it, expect } from "vitest";
 import { BINANCE, BONOS, shown } from "./testing/investmentFixtures.js";
 import {
-  correctionDraft, correctionTitle, deleteValuationMessage, formAfterDeletion, investmentOptions, movementDraftFrom, movementRequest,
-  valuationRows, valueDraftFrom, valueRequest, type MovementDraft,
+  correctionDraft, correctionTitle, deleteMovementMessage, deleteValuationMessage, formAfterDeletion, investmentOptions,
+  movementCorrectionDraft, movementCorrectionTitle, movementDraftFrom, movementFormAfterDeletion, movementRequest, movementRows,
+  movementUpdateRequest, valuationRows, valueDraftFrom, valueRequest, type MovementDraft,
 } from "./investmentForms.js";
 
 const TODAY = "2026-12-01";
@@ -121,5 +122,52 @@ describe("formAfterDeletion", () => {
     const otra = { draft: { assetId: "a-bonos", fecha: "2026-01-01", valor: "1.800.000" }, corrigiendo: "2026-01-01" };
     expect(formAfterDeletion(escrito, [BONOS], TODAY, BORRADA)).toBe(escrito);
     expect(formAfterDeletion(otra, [BONOS], TODAY, BORRADA)).toBe(otra);
+  });
+});
+
+const RETIRO = { id: "m2", fecha: "2026-11-10", tipo: "retiro" as const, monto: 200000 };
+const CON_RETIRO = { ...BONOS, movimientos: [...BONOS.movimientos, RETIRO] };
+const APORTE = BONOS.movimientos[0];
+
+describe("movementRows", () => {
+  it("lista los aportes y retiros del más nuevo al más viejo", () => {
+    expect(movementRows([CON_RETIRO, BINANCE], "a-bonos")).toEqual([RETIRO, APORTE]);
+    expect(movementRows([CON_RETIRO], "")).toEqual([]);
+  });
+});
+
+describe("corrección de un movimiento", () => {
+  it("carga el movimiento en el borrador sin valor después", () => {
+    expect(movementCorrectionDraft("a-bonos", APORTE)).toEqual({
+      assetId: "a-bonos", tipo: "aporte", fecha: "2026-06-10", monto: "500.000", valor: "",
+    });
+  });
+
+  it("nombra el tipo, la fecha y el monto", () => {
+    expect(movementCorrectionTitle(APORTE)).toBe("Corregir aporte del 2026-06-10");
+    expect(movementCorrectionTitle(RETIRO)).toBe("Corregir retiro del 2026-11-10");
+    expect(shown(deleteMovementMessage(RETIRO, "ARS"))).toBe("¿Borrar el retiro del 2026-11-10 ($ 200.000,00)?");
+  });
+
+  it("arma el pedido de corrección sin valor", () => {
+    expect(movementUpdateRequest(movement({ assetId: "a-bonos", valor: "1.000" }), TODAY, "m1")).toEqual({
+      id: "a-bonos", movementId: "m1", body: { fecha: "2026-11-30", tipo: "aporte", monto: 500000 },
+    });
+    expect(movementUpdateRequest(movement({ monto: "" }), TODAY, "m1")).toBeNull();
+    expect(movementUpdateRequest(movement({ fecha: "2026-12-02" }), TODAY, "m1")).toBeNull();
+  });
+});
+
+describe("movementFormAfterDeletion", () => {
+  it("si se borra el que se corrige vuelve a uno nuevo", () => {
+    const form = { draft: movementCorrectionDraft("a-bonos", APORTE), corrigiendo: APORTE };
+    expect(movementFormAfterDeletion(form, [CON_RETIRO], TODAY, APORTE)).toEqual({
+      draft: { assetId: "a-bonos", tipo: "aporte", fecha: TODAY, monto: "", valor: "" }, corrigiendo: null,
+    });
+  });
+
+  it("si se borra otro no cambia nada", () => {
+    const form = { draft: movementCorrectionDraft("a-bonos", APORTE), corrigiendo: APORTE };
+    expect(movementFormAfterDeletion(form, [CON_RETIRO], TODAY, RETIRO)).toBe(form);
   });
 });
