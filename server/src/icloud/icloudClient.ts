@@ -7,7 +7,7 @@ import type { MailClient, MailPdfPart } from "../mail/mailClient.js";
 import { fetchCertisendCouponPdf, extractCertisendCouponIds, isCertisendSender, type CertisendDeps } from "./certisend.js";
 import { ICLOUD_HOST, ICLOUD_PORT } from "./icloudConfig.js";
 import { IcloudApiError, IcloudAuthError, ICLOUD_AUTH_FAILED_MESSAGE } from "./icloudErrors.js";
-import { isImageFile } from "../import/imageFiles.js";
+import { imageFileName, isImageFile } from "../import/imageFiles.js";
 import { normalizeEmail } from "../auth/authConfig.js";
 
 export interface IcloudAttachmentPart extends MailPdfPart {
@@ -78,10 +78,10 @@ const isImageLeaf: LeafMatcher = (node) =>
   isLeaf(node) && isImageFile({ mimeType: node.type, fileName: fileNameOf(node) });
 
 const collectLeaves = (
-  node: MessageStructureObject, matches: LeafMatcher, fallbackName: (partId: string) => string,
+  node: MessageStructureObject, matches: LeafMatcher, fallbackName: (partId: string, mimeType: string) => string,
 ): MailPdfPart[] => {
   const partId = node.part ?? ROOT_PART_ID;
-  const own = matches(node) ? [{ partId, fileName: fileNameOf(node) || fallbackName(partId), size: node.size ?? 0 }] : [];
+  const own = matches(node) ? [{ partId, fileName: fileNameOf(node) || fallbackName(partId, node.type), size: node.size ?? 0 }] : [];
   return [...own, ...(node.childNodes ?? []).flatMap((child) => collectLeaves(child, matches, fallbackName))];
 };
 
@@ -89,7 +89,7 @@ export const collectImapPdfParts = (node: MessageStructureObject): MailPdfPart[]
   collectLeaves(node, isPdfLeaf, (partId) => `adjunto-${partId}.pdf`);
 
 export const collectImapImageParts = (node: MessageStructureObject): MailPdfPart[] =>
-  collectLeaves(node, isImageLeaf, (partId) => `imagen-${partId}`);
+  collectLeaves(node, isImageLeaf, (partId, mimeType) => imageFileName(`imagen-${partId}`, mimeType));
 
 export function imapMessageId(mailbox: string, uidValidity: bigint, uid: number, headerId: string | undefined): string {
   const fromHeader = headerId?.trim().replace(/^<|>$/g, "") ?? "";

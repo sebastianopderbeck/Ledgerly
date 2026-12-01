@@ -157,9 +157,11 @@ describe("collectImapImageParts", () => {
     ]);
   });
 
-  it("una imagen sin nombre recibe uno por su parte", () => {
+  it("una imagen sin nombre recibe uno por su parte, con la extensión de su tipo", () => {
     expect(collectImapImageParts(multipart({ part: "2", type: "IMAGE/PNG" })))
-      .toEqual([{ partId: "2", fileName: "imagen-2", size: 0 }]);
+      .toEqual([{ partId: "2", fileName: "imagen-2.png", size: 0 }]);
+    expect(collectImapImageParts(multipart({ part: "3", type: "image/heic" })))
+      .toEqual([{ partId: "3", fileName: "imagen-3.heic", size: 0 }]);
   });
 });
 
