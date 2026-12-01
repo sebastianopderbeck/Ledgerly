@@ -147,3 +147,46 @@ describe("helpers", () => {
     expect(investmentRateDates([bonos], DESDE, HASTA)).toEqual(["2026-01-01", "2026-06-10", "2026-11-30", "2026-12-01"]);
   });
 });
+
+describe("revisión final", () => {
+  it("los aportes sin valuar cuentan en los aportes por mes", () => {
+    const dto = buildInvestments(
+      [{ ...bonos, movimientos: [...bonos.movimientos, mov("m9", "2026-12-01", "aporte", 300_000)] }],
+      DESDE, HASTA, MEP, MEP_HASTA,
+    );
+    expect(dto.total.aportesPorMes).toEqual([{ mes: "2026-06", ars: 500_000 }, { mes: "2026-12", ars: 300_000 }]);
+    expect(dto.total.aportes.ars).toBe(500_000);
+  });
+
+  it("un aporte anterior al período no impide tomar el primer valor como inicio", () => {
+    const clase = onlyClass([asset({
+      id: "a", valuaciones: [{ fecha: "2026-01-05", monto: 1100 }, { fecha: "2026-11-30", monto: 1200 }],
+      movimientos: [mov("m", "2025-12-20", "aporte", 100)],
+    })]);
+    expect(clase.inicioFecha).toBe("2026-01-05");
+    expect(clase.inicio.ars).toBe(1100);
+    expect(clase.ganancia.ars).toBe(100);
+  });
+
+  it("un período que todavía no empezó no tiene clases pero devuelve los activos", () => {
+    const dto = buildInvestments([bonos], "2027-01-01", HASTA, MEP, MEP_HASTA);
+    expect(dto.clases).toEqual([]);
+    expect(dto.activos.map(({ id }) => id)).toEqual(["bonos"]);
+    expect(investmentRateDates([bonos], "2027-01-01", HASTA)).toEqual([HASTA]);
+  });
+
+  it("los avisos apuntan a la inversión que los causa, con su propia fecha", () => {
+    const binance = asset({
+      id: "binance", clase: "cripto", moneda: "USD", valuaciones: [{ fecha: "2026-01-01", monto: 100 }, { fecha: "2026-11-30", monto: 120 }],
+    });
+    const lemon = asset({
+      id: "lemon", clase: "cripto", moneda: "USD", valuaciones: [{ fecha: "2026-01-01", monto: 50 }, { fecha: "2026-10-15", monto: 60 }],
+      movimientos: [mov("m", "2026-11-30", "aporte", 20)],
+    });
+    const clase = onlyClass([binance, lemon]);
+    expect(clase.alertas).toEqual([
+      { aviso: "aportes_sin_valor", activoId: "lemon", hoyFecha: "2026-10-15", sinValuar: { ars: 30_000, usd: 20 } },
+      { aviso: "valor_viejo", activoId: "lemon", hoyFecha: "2026-10-15", sinValuar: { ars: 30_000, usd: 20 } },
+    ]);
+  });
+});

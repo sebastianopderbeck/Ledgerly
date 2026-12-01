@@ -227,7 +227,6 @@ netWorthRouter.get("/investments", asyncHandler(async (req, res) => {
   }
   const hasta = earliest(hastaParam ?? hoy, hoy);
   const desde = desdeParam ?? earliest(firstInvestmentDate(assets) ?? hasta, hasta);
-  if (desde > hasta) throw new HttpError(400, INVALID_PERIOD);
   const resolve = createMepResolver(mepPoints.map(({ fecha, valor }) => ({ fecha, valor })));
   const fechas = investmentRateDates(assets, desde, hasta);
   const puntos = await Promise.all(fechas.map(async (fecha) => [fecha, await resolve(fecha)] as const));

@@ -379,7 +379,7 @@ describe("investmentsDtoSchema", () => {
   it("acepta el puente por clase con los activos", () => {
     const dto = {
       desde: "2026-01-01", hasta: "2026-12-01", mep: { fecha: "2026-11-28", valor: 1650 }, total: bridge,
-      clases: [{ ...bridge, clase: null, activoIds: ["a"] }],
+      clases: [{ ...bridge, clase: null, activoIds: ["a"], alertas: [] }],
       activos: [{ id: "a", nombre: "Vieja", tipo: "inversion", moneda: "ARS", clase: null, movimientos: [], valuaciones: [] }],
     };
     expect(investmentsDtoSchema.safeParse(dto).success).toBe(true);

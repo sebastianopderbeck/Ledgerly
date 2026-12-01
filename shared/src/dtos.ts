@@ -532,9 +532,17 @@ export const investmentBridgeSchema = z.object({
   avisos: z.array(investmentWarningSchema),
 });
 
+export const investmentAlertSchema = z.object({
+  aviso: investmentWarningSchema,
+  activoId: z.string(),
+  hoyFecha: z.string(),
+  sinValuar: moneySchema,
+});
+
 export const investmentClassBridgeSchema = investmentBridgeSchema.extend({
   clase: investmentClassSchema.nullable(),
   activoIds: z.array(z.string()),
+  alertas: z.array(investmentAlertSchema),
 });
 
 export const investmentsDtoSchema = z.object({
@@ -786,6 +794,7 @@ export type InvestmentMovementCreateDTO = z.infer<typeof investmentMovementCreat
 export type Money = z.infer<typeof moneySchema>;
 export type InvestmentWarning = z.infer<typeof investmentWarningSchema>;
 export type InvestmentBridge = z.infer<typeof investmentBridgeSchema>;
+export type InvestmentAlert = z.infer<typeof investmentAlertSchema>;
 export type InvestmentClassBridge = z.infer<typeof investmentClassBridgeSchema>;
 export type InvestmentsDTO = z.infer<typeof investmentsDtoSchema>;
 export type FixedServiceCadencia = z.infer<typeof fixedServiceCadenciaSchema>;

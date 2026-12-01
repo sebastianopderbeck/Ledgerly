@@ -373,14 +373,20 @@ describe("GET /api/net-worth/investments", () => {
     expect(res.body).toMatchObject({ desde: "2026-01-01", hasta: "2026-12-01" });
   });
 
-  it.each([
-    ["una fecha mal formada", "?desde=2026-02-30"],
-    ["desde posterior a hasta", "?desde=2026-12-02&hasta=2026-12-01"],
-  ])("rechaza %s con 400", async (_caso, query) => {
+  it("rechaza una fecha mal formada con 400", async () => {
     await createBonos();
-    const res = await getInvestments(query);
+    const res = await getInvestments("?desde=2026-02-30");
     expect(res.status).toBe(400);
     expect(res.body.error).toBe(INVALID_PERIOD);
+  });
+
+  it("un año que todavía no empezó devuelve el período vacío", async () => {
+    await createBonos();
+    await MacroSeriesModel.insertMany(MEP_POINTS);
+    const res = await getInvestments("?desde=2027-01-01&hasta=2026-12-01");
+    expect(res.status).toBe(200);
+    expect(res.body.clases).toEqual([]);
+    expect(res.body.activos).toHaveLength(1);
   });
 
   it("sin MEP en la serie ni en vivo responde 503", async () => {

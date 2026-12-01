@@ -1,4 +1,4 @@
-import type { InvestmentBridge, InvestmentClassBridge, ManualAssetDTO } from "@ledgerly/shared";
+import type { InvestmentAlert, InvestmentBridge, InvestmentClassBridge, ManualAssetDTO } from "@ledgerly/shared";
 
 export const BONOS: ManualAssetDTO = {
   id: "a-bonos", nombre: "Bonos", tipo: "inversion", moneda: "ARS", clase: "bonos",
@@ -25,6 +25,7 @@ export const classBridge = (
   clase: InvestmentClassBridge["clase"],
   activoIds: string[],
   fields: Partial<InvestmentBridge> = {},
-): InvestmentClassBridge => ({ ...bridge(fields), clase, activoIds });
+  alertas: InvestmentAlert[] = [],
+): InvestmentClassBridge => ({ ...bridge(fields), clase, activoIds, alertas });
 
 export const shown = (text: string): string => text.replace(/\s/g, " ");

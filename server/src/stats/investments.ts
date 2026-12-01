@@ -1,6 +1,6 @@
 import type {
-  AssetValuationDTO, Currency, InvestmentBridge, InvestmentClass, InvestmentClassBridge, InvestmentMovementDTO,
-  InvestmentWarning, InvestmentsDTO, ManualAssetDTO, Money,
+  AssetValuationDTO, Currency, InvestmentAlert, InvestmentBridge, InvestmentClass, InvestmentClassBridge,
+  InvestmentMovementDTO, InvestmentWarning, InvestmentsDTO, ManualAssetDTO, Money,
 } from "@ledgerly/shared";
 import type { SeriePoint } from "../fx/macroSources.js";
 import { daysBetween, monthOf } from "./months.js";
@@ -57,7 +57,7 @@ const openingOf = (asset: ManualAssetDTO, valuaciones: AssetValuationDTO[], desd
   if (previa) return previa;
   const primera = valuaciones.find(({ fecha }) => fecha > desde);
   if (!primera) return null;
-  const huboMovimientos = asset.movimientos.some(({ fecha }) => fecha <= primera.fecha);
+  const huboMovimientos = asset.movimientos.some(({ fecha }) => fecha >= desde && fecha <= primera.fecha);
   return huboMovimientos ? null : primera;
 };
 
@@ -94,19 +94,26 @@ const unvaluedOf = (windows: AssetWindow[], mep: Map<string, number>): Money =>
 
 const monthlyOf = (windows: AssetWindow[], mep: Map<string, number>): InvestmentBridge["aportesPorMes"] => {
   const porMes = new Map<string, number>();
-  windows.forEach((window) => window.puente.forEach((movimiento) => {
+  windows.forEach((window) => [...window.puente, ...window.sinValuar].forEach((movimiento) => {
     const mes = monthOf(movimiento.fecha);
     porMes.set(mes, (porMes.get(mes) ?? 0) + signed(movimiento, movementMoney(window, movimiento, mep)).ars);
   }));
   return [...porMes.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([mes, ars]) => ({ mes, ars }));
 };
 
-const warningsOf = (windows: AssetWindow[], sinValuar: Money, hasta: string): InvestmentWarning[] => {
-  const avisos: InvestmentWarning[] = [];
-  if (sinValuar.ars !== 0) avisos.push("aportes_sin_valor");
-  if (windows.some(({ hoy }) => daysBetween(hoy.fecha, hasta) > VALOR_VIEJO_DIAS)) avisos.push("valor_viejo");
-  return avisos;
+const alertsOf = (window: AssetWindow, hasta: string, mep: Map<string, number>): InvestmentAlert[] => {
+  const sinValuar = unvaluedOf([window], mep);
+  const avisos: InvestmentWarning[] = [
+    ...(window.sinValuar.length > 0 ? ["aportes_sin_valor" as const] : []),
+    ...(daysBetween(window.hoy.fecha, hasta) > VALOR_VIEJO_DIAS ? ["valor_viejo" as const] : []),
+  ];
+  return avisos.map((aviso) => ({ aviso, activoId: window.asset.id, hoyFecha: window.hoy.fecha, sinValuar }));
 };
+
+const alertsOfAll = (windows: AssetWindow[], hasta: string, mep: Map<string, number>): InvestmentAlert[] =>
+  windows.flatMap((window) => alertsOf(window, hasta, mep));
+
+const warningsOf = (alertas: InvestmentAlert[]): InvestmentWarning[] => [...new Set(alertas.map(({ aviso }) => aviso))];
 
 const extremeDate = (fechas: string[], pick: (a: string, b: string) => boolean): string | null =>
   (fechas.length === 0 ? null : fechas.reduce((best, fecha) => (pick(fecha, best) ? fecha : best)));
@@ -134,7 +141,7 @@ const bridgeOf = (windows: AssetWindow[], hasta: string, mep: Map<string, number
     rendimiento: { ars: ratio(ganancia.ars, base.ars), usd: ratio(ganancia.usd, base.usd) },
     sinValuar,
     aportesPorMes: monthlyOf(windows, mep),
-    avisos: warningsOf(windows, sinValuar, hasta),
+    avisos: warningsOf(alertsOfAll(windows, hasta, mep)),
   };
 };
 
@@ -142,11 +149,16 @@ const classBridges = (windows: AssetWindow[], hasta: string, mep: Map<string, nu
   CLASS_ORDER.flatMap((clase) => {
     const deLaClase = windows.filter((window) => window.asset.clase === clase);
     if (deLaClase.length === 0) return [];
-    return [{ ...bridgeOf(deLaClase, hasta, mep), clase, activoIds: deLaClase.map((window) => window.asset.id) }];
+    return [{
+      ...bridgeOf(deLaClase, hasta, mep),
+      clase,
+      activoIds: deLaClase.map((window) => window.asset.id),
+      alertas: alertsOfAll(deLaClase, hasta, mep),
+    }];
   });
 
 const windowsOf = (assets: ManualAssetDTO[], desde: string, hasta: string): AssetWindow[] =>
-  investmentAssets(assets).flatMap((asset) => {
+  (desde > hasta ? [] : investmentAssets(assets)).flatMap((asset) => {
     const window = windowOf(asset, desde, hasta);
     return window ? [window] : [];
   });
