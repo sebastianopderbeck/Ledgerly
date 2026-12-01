@@ -7,6 +7,12 @@ import { InvestmentValueSheet } from "./InvestmentValueSheet.js";
 
 const TODAY = "2026-12-01";
 
+const respond = (status: number, body: unknown) => {
+  vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify(body), {
+    status, headers: { "Content-Type": "application/json" },
+  })));
+};
+
 beforeEach(() => {
   vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify(BONOS), {
     status: 200, headers: { "Content-Type": "application/json" },
@@ -92,6 +98,51 @@ describe("InvestmentValueSheet", () => {
     await userEvent.click(within(sheet).getByRole("button", { name: "corregir valor del 2026-01-01" }));
     await userEvent.click(within(sheet).getByRole("combobox", { name: "Inversión" }));
     await userEvent.click(await screen.findByRole("option", { name: "Binance · Cripto · USD" }));
+    expect(within(sheet).queryByText(/Corregir valor del/)).not.toBeInTheDocument();
+    expect(within(sheet).getByLabelText("Fecha")).toHaveValue(TODAY);
+    expect(within(sheet).getByLabelText("Fecha")).toBeEnabled();
+  });
+  it("borra un valor después de confirmar y la hoja sigue abierta", async () => {
+    const onClose = vi.fn();
+    renderWithProviders(<InvestmentValueSheet open assets={[BONOS, BINANCE]} assetId="a-bonos" today={TODAY} onClose={onClose} />);
+    await userEvent.click(screen.getByRole("button", { name: "borrar valor del 2026-01-01" }));
+    const confirm = screen.getByRole("dialog", { name: "Borrar valor" });
+    expect(shown(confirm.textContent ?? "")).toContain("¿Borrar el valor del 2026-01-01 ($ 1.000.000,00)?");
+    await userEvent.click(within(confirm).getByRole("button", { name: "Borrar" }));
+    const [url, init] = vi.mocked(fetch).mock.calls[0];
+    expect(String(url)).toBe("/api/net-worth/assets/a-bonos/valuations/2026-01-01");
+    expect(init?.method).toBe("DELETE");
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it("cancelar la confirmación no borra nada", async () => {
+    renderWithProviders(<InvestmentValueSheet open assets={[BONOS, BINANCE]} assetId="a-bonos" today={TODAY} onClose={vi.fn()} />);
+    await userEvent.click(screen.getByRole("button", { name: "borrar valor del 2026-01-01" }));
+    await userEvent.click(within(screen.getByRole("dialog", { name: "Borrar valor" })).getByRole("button", { name: "Cancelar" }));
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("muestra el error si el server no deja borrar", async () => {
+    respond(409, { error: "No se puede borrar la única valuación: borrá el activo" });
+    renderWithProviders(<InvestmentValueSheet open assets={[BONOS, BINANCE]} assetId="a-bonos" today={TODAY} onClose={vi.fn()} />);
+    await userEvent.click(screen.getByRole("button", { name: "borrar valor del 2026-01-01" }));
+    await userEvent.click(within(screen.getByRole("dialog", { name: "Borrar valor" })).getByRole("button", { name: "Borrar" }));
+    expect(await screen.findByText("No se puede borrar la única valuación: borrá el activo")).toBeInTheDocument();
+  });
+
+  it("con un solo valor no hay tachito pero sí lápiz", () => {
+    const unica = { ...BONOS, valuaciones: [{ fecha: "2026-01-01", monto: 1000000 }] };
+    renderWithProviders(<InvestmentValueSheet open assets={[unica]} assetId="a-bonos" today={TODAY} onClose={vi.fn()} />);
+    expect(screen.queryByRole("button", { name: "borrar valor del 2026-01-01" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "corregir valor del 2026-01-01" })).toBeInTheDocument();
+  });
+
+  it("borrar el valor que se corrige vuelve a anotar uno nuevo", async () => {
+    renderWithProviders(<InvestmentValueSheet open assets={[BONOS, BINANCE]} assetId="a-bonos" today={TODAY} onClose={vi.fn()} />);
+    await userEvent.click(screen.getByRole("button", { name: "corregir valor del 2026-01-01" }));
+    await userEvent.click(screen.getByRole("button", { name: "borrar valor del 2026-01-01" }));
+    await userEvent.click(within(screen.getByRole("dialog", { name: "Borrar valor" })).getByRole("button", { name: "Borrar" }));
+    const sheet = await screen.findByRole("dialog", { name: "Anotar valor" });
     expect(within(sheet).queryByText(/Corregir valor del/)).not.toBeInTheDocument();
     expect(within(sheet).getByLabelText("Fecha")).toHaveValue(TODAY);
     expect(within(sheet).getByLabelText("Fecha")).toBeEnabled();

@@ -1,14 +1,17 @@
 import type { ChangeEvent } from "react";
 import { Alert, Box, Button, IconButton, List, ListItem, ListItemText, TextField, Typography } from "@mui/material";
+import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
 import EditOutlinedIcon from "@mui/icons-material/EditOutlined";
 import type { Currency, ManualAssetDTO } from "@ledgerly/shared";
 import { useUpdateManualAsset } from "../api/hooks.js";
 import { formatMoney } from "../format.js";
-import { VALUE_LABELS, correctionTitle, type ValuationRow } from "../investmentForms.js";
+import { VALUE_LABELS, correctionTitle, deleteValuationMessage, type ValuationRow } from "../investmentForms.js";
+import { ConfirmDialog } from "./ConfirmDialog.js";
 import { InvestmentAssetSelect } from "./InvestmentAssetSelect.js";
 import { ResponsiveSheet } from "./ResponsiveSheet.js";
 import { iconTapTargetSx, tapTargetSx } from "./tapTarget.js";
 import { useInvestmentValueForm } from "./useInvestmentValueForm.js";
+import { useValuationDeletion } from "./useValuationDeletion.js";
 
 interface InvestmentValueSheetProps {
   open: boolean;
@@ -29,17 +32,25 @@ interface ValuationListProps {
   rows: ValuationRow[];
   currency: Currency;
   onCorrect: (fecha: string) => void;
+  onDelete: (fecha: string) => void;
 }
 
-const ValuationList = ({ rows, currency, onCorrect }: ValuationListProps) => {
-  const items = rows.map(({ fecha, monto }) => (
+const ValuationList = ({ rows, currency, onCorrect, onDelete }: ValuationListProps) => {
+  const items = rows.map(({ fecha, monto, borrable }) => (
     <ListItem
       key={fecha}
       disableGutters
       secondaryAction={(
-        <IconButton edge="end" aria-label={`corregir valor del ${fecha}`} onClick={() => onCorrect(fecha)} sx={iconTapTargetSx}>
-          <EditOutlinedIcon />
-        </IconButton>
+        <>
+          <IconButton aria-label={`corregir valor del ${fecha}`} onClick={() => onCorrect(fecha)} sx={iconTapTargetSx}>
+            <EditOutlinedIcon />
+          </IconButton>
+          {borrable && (
+            <IconButton edge="end" aria-label={`borrar valor del ${fecha}`} onClick={() => onDelete(fecha)} sx={iconTapTargetSx}>
+              <DeleteOutlineIcon />
+            </IconButton>
+          )}
+        </>
       )}
     >
       <ListItemText primary={`${fecha} · ${formatMoney(monto, currency)}`} />
@@ -60,6 +71,10 @@ const ValueForm = ({ assets, assetId, today, onDone }: ValueFormProps) => {
     cancelCorrection,
   } = useInvestmentValueForm(assets, today, assetId);
   const { mutate, isPending, error } = useUpdateManualAsset();
+  const forgetCorrection = (fecha: string) => {
+    if (fecha === corrigiendo) cancelCorrection();
+  };
+  const deletion = useValuationDeletion(draft.assetId, forgetCorrection);
 
   const changeFecha = (event: ChangeEvent<HTMLInputElement>) => setFecha(event.target.value);
   const changeValor = (event: ChangeEvent<HTMLInputElement>) => setValor(event.target.value);
@@ -71,8 +86,13 @@ const ValueForm = ({ assets, assetId, today, onDone }: ValueFormProps) => {
   const cancelButton = corrigiendo && (
     <Button fullWidth variant="outlined" onClick={cancelCorrection} sx={tapTargetSx}>Cancelar</Button>
   );
-  const errorAlert = error && <Alert severity="error">{error.message}</Alert>;
-  const list = valuaciones.length > 0 && <ValuationList rows={valuaciones} currency={currency} onCorrect={startCorrection} />;
+  const saveOrDeleteError = error ?? deletion.error;
+  const errorAlert = saveOrDeleteError && <Alert severity="error">{saveOrDeleteError.message}</Alert>;
+  const list = valuaciones.length > 0 && (
+    <ValuationList rows={valuaciones} currency={currency} onCorrect={startCorrection} onDelete={deletion.askDelete} />
+  );
+  const pendingRow = valuaciones.find(({ fecha }) => fecha === deletion.pendingFecha);
+  const deleteMessage = pendingRow ? deleteValuationMessage(pendingRow, currency) : "";
 
   return (
     <Box sx={{ display: "grid", gap: 2, pt: 1 }}>
@@ -102,6 +122,14 @@ const ValueForm = ({ assets, assetId, today, onDone }: ValueFormProps) => {
         </Button>
       </Box>
       {list}
+      <ConfirmDialog
+        open={pendingRow !== undefined}
+        title="Borrar valor"
+        message={deleteMessage}
+        confirmLabel="Borrar"
+        onConfirm={deletion.confirmDelete}
+        onClose={deletion.cancelDelete}
+      />
     </Box>
   );
 };
