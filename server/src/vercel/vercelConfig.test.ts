@@ -3,6 +3,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { mailSourceSchema } from "@ledgerly/shared";
 import { MAIL_CRON_HOURS } from "../mail/mailSchedule.js";
+import { MACRO_CRON_HOUR } from "../import/macroSchedule.js";
 
 interface VercelConfig {
   outputDirectory: string;
@@ -22,6 +23,9 @@ const spaRewrite = (config.rewrites ?? []).find(({ destination }) => destination
 const spaPattern = new RegExp(`^${spaRewrite?.source ?? "$^"}$`);
 const apiRewrite = (config.rewrites ?? []).find(({ destination }) => destination === "/api");
 const apiPattern = new RegExp(`^${apiRewrite?.source ?? "$^"}$`);
+const ARGENTINA_UTC_OFFSET = 3;
+const utcHour = (argentinaHour: number) => (argentinaHour + ARGENTINA_UTC_OFFSET) % 24;
+const mailCrons = (config.crons ?? []).filter(({ path }) => path.startsWith("/api/cron/mail/"));
 const repoPath = (relative: string) => fileURLToPath(new URL(`../../../${relative}`, import.meta.url));
 
 describe("vercel.json", () => {
@@ -43,7 +47,7 @@ describe("vercel.json", () => {
   });
 
   it("todas las rutas de /api, de cualquier profundidad, van a la función", () => {
-    for (const path of ["/api/health", "/api/auth/me", "/api/auth/google/callback", "/api/cron/mail/gmail", "/api/mail/notice/seen"]) {
+    for (const path of ["/api/health", "/api/auth/me", "/api/auth/google/callback", "/api/cron/mail/gmail", "/api/cron/macro", "/api/mail/notice/seen"]) {
       expect(apiPattern.test(path)).toBe(true);
     }
     expect(apiPattern.test("/flujo")).toBe(false);
@@ -70,15 +74,21 @@ describe("vercel.json", () => {
   });
 
   it("hay un cron por fuente de mail, a la hora del spec en Argentina (UTC-3)", () => {
-    const crons = config.crons ?? [];
-    expect(crons.map(({ path }) => path).sort()).toEqual(["/api/cron/mail/gmail", "/api/cron/mail/icloud"]);
-    for (const { path, schedule } of crons) {
+    expect(mailCrons.map(({ path }) => path).sort()).toEqual(["/api/cron/mail/gmail", "/api/cron/mail/icloud"]);
+    for (const { path, schedule } of mailCrons) {
       const source = mailSourceSchema.parse(path.split("/").at(-1));
       const [minute, hour, ...rest] = schedule.split(" ");
       expect(minute).toBe("0");
-      expect(Number(hour)).toBe((MAIL_CRON_HOURS[source] + 3) % 24);
+      expect(Number(hour)).toBe(utcHour(MAIL_CRON_HOURS[source]));
       expect(rest).toEqual(["*", "*", "*"]);
     }
+  });
+
+  it("las series macro y el IPC se actualizan solos una vez por día, a la hora de Argentina (UTC-3)", () => {
+    const crons = config.crons ?? [];
+    expect(crons.filter(({ path }) => !path.startsWith("/api/cron/mail/"))).toEqual([
+      { path: "/api/cron/macro", schedule: `0 ${utcHour(MACRO_CRON_HOUR)} * * *` },
+    ]);
   });
 
   it("un deploy desde la CLI no sube secretos ni datos reales", () => {

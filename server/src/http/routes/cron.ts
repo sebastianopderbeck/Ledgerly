@@ -6,6 +6,7 @@ import { MISSING_OWNER, findOwnerId } from "../../auth/owner.js";
 import { MAIL_TIME_ZONE, dayOfMonthIn, isScheduledDay, parseMailSchedule } from "../../mail/mailSchedule.js";
 import { describeMissing, readMailSourceSetup } from "../../mail/mailSources.js";
 import { runMailSync } from "../../mail/syncMail.js";
+import { backfillMacro } from "../../import/backfillMacro.js";
 
 export interface CronDeps {
   env: NodeJS.ProcessEnv;
@@ -27,9 +28,17 @@ const isAuthorized = (req: Request, secret: string): boolean =>
 
 export function createCronRouter({ env, ownerEmail, now }: CronDeps): Router {
   const router = Router();
+  const requireCronSecret = (req: Request): void => {
+    if (!isAuthorized(req, env.CRON_SECRET?.trim() ?? "")) throw new HttpError(401, CRON_UNAUTHORIZED);
+  };
+
+  router.get("/macro", asyncHandler(async (req, res) => {
+    requireCronSecret(req);
+    res.json(await backfillMacro());
+  }));
 
   router.get("/mail/:source", asyncHandler(async (req, res) => {
-    if (!isAuthorized(req, env.CRON_SECRET?.trim() ?? "")) throw new HttpError(401, CRON_UNAUTHORIZED);
+    requireCronSecret(req);
     const parsed = mailSourceSchema.safeParse(req.params.source);
     if (!parsed.success) throw new HttpError(400, `Fuente de mails desconocida: ${req.params.source}`);
     const source = parsed.data;
