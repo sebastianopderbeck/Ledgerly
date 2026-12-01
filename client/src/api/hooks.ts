@@ -2,12 +2,14 @@ import { keepPreviousData, useMutation, useQueries, useQuery, useQueryClient, ty
 import type {
   AutoCouponDTO, AutoSummaryDTO, BudgetDTO, BudgetInput, BudgetPatch, BudgetSpendingDTO, CardServiceDTO, CashFlowDTO, CategoryRuleDTO, CategoryStat,
   CreditSummaryDTO, FixedServiceCreateDTO, FixedServiceDTO, FixedServiceUpdateDTO, FutureInstallmentStat, FutureInstallmentMonth, MailNoticeDTO, MailSource, MailSourceStatusDTO, MailSyncRunDTO, ImportResultUnionDTO,
-  ImportedFileDTO, InboxRuleResultDTO, InflationRateDTO, InstallmentPurchaseDTO, MacroRefreshDTO, MacroSeriesDTO,
+  ImportedFileDTO, InboxRuleResultDTO, InflationRateDTO, InstallmentPurchaseDTO, InvestmentMovementCreateDTO, InvestmentsDTO,
+  MacroRefreshDTO, MacroSeriesDTO,
   ManualAssetCreateDTO, ManualAssetDTO, ManualAssetUpdateDTO, MerchantStat, MonthlyStat, MonthlyUsdStat, MortgageCouponDTO,
   NetWorthDTO, OficialRateDTO, PayslipDTO, PayslipSummaryDTO, StatementDTO, StatementReviewDTO, StatementReviewKeysDTO,
   SubscriptionCadenceInput, SubscriptionsReportDTO, SummaryStat, TransactionDTO, UncategorizedInboxDTO,
 } from "@ledgerly/shared";
 import { applyReviewedDelta } from "../statementReview.js";
+import type { InvestmentPeriod } from "../investments.js";
 import { apiFetch } from "./client.js";
 
 export interface StatFilters { currency: "ARS" | "USD"; from?: string; to?: string; cardLabel?: string; year?: string[]; }
@@ -344,12 +346,42 @@ export function useNetWorth() {
   });
 }
 
+const invalidateAssets = (qc: QueryClient) => Promise.all([
+  qc.invalidateQueries({ queryKey: ["net-worth"] }),
+  qc.invalidateQueries({ queryKey: ["investments"] }),
+]);
+
+export function useInvestments({ desde, hasta }: InvestmentPeriod) {
+  return useQuery({
+    queryKey: ["investments", desde ?? "all", hasta],
+    queryFn: async () => (await apiFetch<InvestmentsDTO | undefined>(`/net-worth/investments${qs({ desde, hasta })}`)) ?? null,
+  });
+}
+
+export function useAddInvestmentMovement() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, body }: { id: string; body: InvestmentMovementCreateDTO }) =>
+      apiFetch<ManualAssetDTO>(`/net-worth/assets/${id}/movements`, { method: "POST", body: JSON.stringify(body) }),
+    onSuccess: () => invalidateAssets(qc),
+  });
+}
+
+export function useDeleteInvestmentMovement() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, movementId }: { id: string; movementId: string }) =>
+      apiFetch<ManualAssetDTO>(`/net-worth/assets/${id}/movements/${movementId}`, { method: "DELETE" }),
+    onSuccess: () => invalidateAssets(qc),
+  });
+}
+
 export function useCreateManualAsset() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (body: ManualAssetCreateDTO) =>
       apiFetch<ManualAssetDTO>("/net-worth/assets", { method: "POST", body: JSON.stringify(body) }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["net-worth"] }),
+    onSuccess: () => invalidateAssets(qc),
   });
 }
 
@@ -358,7 +390,7 @@ export function useUpdateManualAsset() {
   return useMutation({
     mutationFn: ({ id, body }: { id: string; body: ManualAssetUpdateDTO }) =>
       apiFetch<ManualAssetDTO>(`/net-worth/assets/${id}`, { method: "PATCH", body: JSON.stringify(body) }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["net-worth"] }),
+    onSuccess: () => invalidateAssets(qc),
   });
 }
 
@@ -366,7 +398,7 @@ export function useDeleteManualAsset() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (id: string) => apiFetch<void>(`/net-worth/assets/${id}`, { method: "DELETE" }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["net-worth"] }),
+    onSuccess: () => invalidateAssets(qc),
   });
 }
 
@@ -375,7 +407,7 @@ export function useDeleteAssetValuation() {
   return useMutation({
     mutationFn: ({ id, fecha }: { id: string; fecha: string }) =>
       apiFetch<ManualAssetDTO>(`/net-worth/assets/${id}/valuations/${fecha}`, { method: "DELETE" }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["net-worth"] }),
+    onSuccess: () => invalidateAssets(qc),
   });
 }
 

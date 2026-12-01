@@ -1,0 +1,120 @@
+import { describe, it, expect } from "vitest";
+import type { CashFlowMonthDTO, InvestmentBridge } from "@ledgerly/shared";
+import { formatMoney } from "./format.js";
+import {
+  bridgeSteps, classLabel, fundingSummary, gainColor, investmentPeriod, periodInflation, warningLabel, yearStartOf,
+} from "./investments.js";
+
+const TODAY = "2026-12-01";
+
+const month = (mes: string, overrides: Partial<CashFlowMonthDTO> = {}): CashFlowMonthDTO => ({
+  mes, estado: "completo", ingreso: 3_000, conSac: false, tarjetas: 1_000, hipoteca: 600, auto: 200, servicios: 100,
+  suscripciones: 100, egresos: 2_000, margen: 1_000, tasaAhorro: 0.33, faltantes: [], estimados: [], ...overrides,
+});
+
+const money = (ars: number, usd = ars / 1000) => ({ ars, usd });
+
+const bridge = (fields: Partial<InvestmentBridge> = {}): InvestmentBridge => ({
+  inicio: money(1000), inicioFecha: "2026-01-01", aportes: money(400), retiros: money(0), aporteNeto: money(400),
+  hoy: money(2000), hoyFecha: "2026-11-30", ganancia: money(600), rendimiento: { ars: 0.43, usd: 0.43 },
+  sinValuar: money(0), aportesPorMes: [], avisos: [], ...fields,
+});
+
+describe("investmentPeriod", () => {
+  it("va del 1 de enero del primer año al 31 de diciembre del último, sin pasar de hoy", () => {
+    expect(investmentPeriod({ kind: "years", years: ["2025", "2026"] }, TODAY)).toEqual({ desde: "2025-01-01", hasta: TODAY });
+    expect(investmentPeriod({ kind: "years", years: ["2025"] }, TODAY)).toEqual({ desde: "2025-01-01", hasta: "2025-12-31" });
+  });
+
+  it("con todos los años no manda desde", () => {
+    expect(investmentPeriod({ kind: "all" }, TODAY)).toEqual({ desde: undefined, hasta: TODAY });
+  });
+});
+
+describe("yearStartOf", () => {
+  it("es el 1 de enero del último año elegido, o del año de hoy", () => {
+    expect(yearStartOf({ kind: "years", years: ["2025", "2026"] }, TODAY)).toBe("2026-01-01");
+    expect(yearStartOf({ kind: "all" }, TODAY)).toBe("2026-01-01");
+  });
+});
+
+describe("fundingSummary", () => {
+  const meses = [
+    month("2026-01"),
+    month("2026-02", { margen: 800, ingreso: 2_800 }),
+    month("2026-10", { estado: "incompleto", margen: null, faltantes: ["Resumen Visa", "Recibo de sueldo"] }),
+    month("2026-12", { estado: "en_curso", margen: null }),
+    month("2027-01", { estado: "proyectado" }),
+  ];
+  const aportes = [{ mes: "2026-01", ars: 900 }, { mes: "2026-12", ars: 5_000 }];
+
+  it("suma solo los meses completos del período y compara con los aportes de esos meses", () => {
+    expect(fundingSummary(meses, "2026-01-01", TODAY, aportes)).toEqual({
+      ingresos: 5_800, tarjetas: 2_000, hipoteca: 1_200, otros: 800, libre: 1_800,
+      invertido: 900, porcentaje: 0.5, sinInvertir: 900, excedente: 0, meses: 2,
+      notas: ["Sin octubre 2026: falta resumen Visa y recibo de sueldo", "Sin diciembre 2026: todavía no cerró"],
+    });
+  });
+
+  it("si se aportó más de lo libre lo cuenta como excedente", () => {
+    const summary = fundingSummary([month("2026-01")], "2026-01-01", TODAY, [{ mes: "2026-01", ars: 1_300 }]);
+    expect(summary).toMatchObject({ sinInvertir: 0, excedente: 300, porcentaje: 1.3 });
+  });
+
+  it("sin meses completos no calcula el porcentaje pero deja las notas", () => {
+    const summary = fundingSummary([meses[2]], "2026-01-01", TODAY, aportes);
+    expect(summary).toMatchObject({ meses: 0, libre: 0, porcentaje: null });
+    expect(summary.notas).toEqual(["Sin octubre 2026: falta resumen Visa y recibo de sueldo"]);
+  });
+});
+
+describe("periodInflation", () => {
+  it("acumula el IPC publicado de los meses del período", () => {
+    const inflation = [
+      { periodo: "2025-12", variacionMensual: 9 },
+      { periodo: "2026-01", variacionMensual: 2 },
+      { periodo: "2026-02", variacionMensual: 3 },
+    ];
+    expect(periodInflation(inflation, "2026-01-01", TODAY)).toBeCloseTo(5.06, 5);
+    expect(periodInflation(inflation, "2027-01-01", "2027-02-01")).toBeNull();
+  });
+});
+
+describe("bridgeSteps", () => {
+  it("apila inicio, aportes y rendimiento hasta lo de hoy", () => {
+    expect(bridgeSteps(bridge(), "ARS")).toEqual([
+      { paso: "Inicio", base: 0, valor: 1000, negativo: false },
+      { paso: "Aportes", base: 1000, valor: 400, negativo: false },
+      { paso: "Rendimiento", base: 1400, valor: 600, negativo: false },
+      { paso: "Hoy", base: 0, valor: 2000, negativo: false },
+    ]);
+  });
+
+  it("con retiros netos o pérdida el escalón baja", () => {
+    const steps = bridgeSteps(bridge({ aporteNeto: money(-200), ganancia: money(-300), hoy: money(500) }), "ARS");
+    expect(steps[1]).toEqual({ paso: "Aportes", base: 800, valor: 200, negativo: true });
+    expect(steps[2]).toEqual({ paso: "Rendimiento", base: 500, valor: 300, negativo: true });
+  });
+
+  it("usa la moneda elegida", () => {
+    expect(bridgeSteps(bridge(), "USD")[0].valor).toBe(1);
+  });
+});
+
+describe("etiquetas", () => {
+  it("gainColor marca en rojo solo las pérdidas", () => {
+    expect(gainColor(-1)).toBe("error");
+    expect(gainColor(0)).toBe("success");
+  });
+
+  it("classLabel llama Otras a lo que no tiene clase", () => {
+    expect(classLabel(null)).toBe("Otras");
+    expect(classLabel("cripto")).toBe("Cripto");
+  });
+
+  it("warningLabel explica cada aviso", () => {
+    const conAviso = bridge({ sinValuar: money(500_000), hoyFecha: "2026-10-15" });
+    expect(warningLabel("aportes_sin_valor", conAviso, "ARS")).toBe(`+ ${formatMoney(500_000, "ARS")} sin valuar`);
+    expect(warningLabel("valor_viejo", conAviso, "ARS")).toBe("Último valor: 15 de octubre");
+  });
+});
