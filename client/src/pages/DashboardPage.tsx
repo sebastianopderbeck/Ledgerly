@@ -36,10 +36,10 @@ export const DashboardPage = () => {
         <ChartCard title="Gasto por categoría"><CategoryBreakdownChart {...filters} /></ChartCard>
         <ChartCard title="Gasto por categoría (último resumen)"><LastStatementCategoryChart {...filters} /></ChartCard>
         <ChartCard title="Evolución mensual"><MonthlyTrendChart {...filters} /></ChartCard>
-        <ChartCard title="Gasto real (pesos de hoy)"><RealSpendingPanel {...filters} /></ChartCard>
+        <ChartCard title="A pagar por mes en USD (al oficial)"><MonthlyUsdChart {...filters} /></Chart  Card>
         <ChartCard title="Cuotas a vencer"><FutureInstallmentsChart {...filters} /></ChartCard>
         <ChartCard title="Top comercios"><TopMerchantsChart {...filters} /></ChartCard>
-        <ChartCard title="A pagar por mes en USD (al oficial)"><MonthlyUsdChart {...filters} /></ChartCard>
+        <ChartCard title="Gasto real (pesos de hoy)"><RealSpendingPanel {...filters} /></ChartCard>
       </MotionBox>
     </>
   );
