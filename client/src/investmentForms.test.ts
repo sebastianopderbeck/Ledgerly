@@ -1,0 +1,65 @@
+import { describe, it, expect } from "vitest";
+import { BINANCE, BONOS } from "./testing/investmentFixtures.js";
+import {
+  investmentOptions, movementDraftFrom, movementRequest, valueDraftFrom, valueRequest, type MovementDraft,
+} from "./investmentForms.js";
+
+const TODAY = "2026-12-01";
+
+const movement = (overrides: Partial<MovementDraft> = {}): MovementDraft => ({
+  assetId: "a", tipo: "aporte", fecha: "2026-11-30", monto: "500.000", valor: "", ...overrides,
+});
+
+describe("investmentOptions", () => {
+  it("muestra nombre, clase y moneda", () => {
+    expect(investmentOptions([BONOS, BINANCE])).toEqual([
+      { id: "a-bonos", label: "Bonos · Bonos · ARS" },
+      { id: "a-bin", label: "Binance · Cripto · USD" },
+    ]);
+  });
+});
+
+describe("movementDraftFrom", () => {
+  it("preelige la inversión pedida o la única que hay", () => {
+    expect(movementDraftFrom([BONOS, BINANCE], TODAY).assetId).toBe("");
+    expect(movementDraftFrom([BONOS, BINANCE], TODAY, "a-bin").assetId).toBe("a-bin");
+    expect(movementDraftFrom([BONOS], TODAY)).toEqual({ assetId: "a-bonos", tipo: "aporte", fecha: TODAY, monto: "", valor: "" });
+  });
+});
+
+describe("movementRequest", () => {
+  it("arma el movimiento con el monto en formato argentino", () => {
+    expect(movementRequest(movement(), TODAY)).toEqual({ id: "a", body: { fecha: "2026-11-30", tipo: "aporte", monto: 500000 } });
+  });
+
+  it("con valor también manda la valuación", () => {
+    expect(movementRequest(movement({ valor: "1.800.000" }), TODAY)?.body).toEqual({
+      fecha: "2026-11-30", tipo: "aporte", monto: 500000, valor: 1800000,
+    });
+  });
+
+  it.each([
+    ["sin inversión", movement({ assetId: "" })],
+    ["monto vacío", movement({ monto: "" })],
+    ["monto en cero", movement({ monto: "0" })],
+    ["fecha futura", movement({ fecha: "2026-12-02" })],
+    ["valor inválido", movement({ valor: "abc" })],
+  ])("con %s no hay pedido", (_caso, draft) => {
+    expect(movementRequest(draft, TODAY)).toBeNull();
+  });
+});
+
+describe("valueDraftFrom y valueRequest", () => {
+  it("precarga el último valor de la inversión elegida", () => {
+    expect(valueDraftFrom([BONOS, BINANCE], TODAY, "a-bonos")).toEqual({ assetId: "a-bonos", fecha: TODAY, valor: "1.800.000" });
+    expect(valueDraftFrom([BONOS, BINANCE], TODAY)).toEqual({ assetId: "", fecha: TODAY, valor: "" });
+  });
+
+  it("arma la valuación", () => {
+    expect(valueRequest({ assetId: "a-bonos", fecha: TODAY, valor: "1.900.000" }, TODAY)).toEqual({
+      id: "a-bonos", body: { valuacion: { fecha: TODAY, monto: 1900000 } },
+    });
+    expect(valueRequest({ assetId: "", fecha: TODAY, valor: "1" }, TODAY)).toBeNull();
+    expect(valueRequest({ assetId: "a-bonos", fecha: TODAY, valor: "" }, TODAY)).toBeNull();
+  });
+});
