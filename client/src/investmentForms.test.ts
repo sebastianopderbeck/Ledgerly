@@ -2,11 +2,21 @@ import { describe, it, expect } from "vitest";
 import { BINANCE, BONOS, shown } from "./testing/investmentFixtures.js";
 import {
   correctionDraft, correctionTitle, deleteMovementMessage, deleteValuationMessage, formAfterDeletion, investmentOptions,
-  movementCorrectionDraft, movementCorrectionTitle, movementDraftFrom, movementFormAfterDeletion, movementRequest, movementRows,
+  movementCorrectionDraft, movementCorrectionTitle, movementDraftFrom, movementFormAfterDeletion, movementRequest, movementRows, movementTypeName,
   movementUpdateRequest, valuationRows, valueDraftFrom, valueRequest, type MovementDraft,
 } from "./investmentForms.js";
 
 const TODAY = "2026-12-01";
+
+interface LabeledRow {
+  label: string;
+  correctLabel: string;
+  deleteLabel: string;
+}
+
+const legible = <Row extends LabeledRow>(row: Row): Row => ({
+  ...row, label: shown(row.label), correctLabel: shown(row.correctLabel), deleteLabel: shown(row.deleteLabel),
+});
 
 const movement = (overrides: Partial<MovementDraft> = {}): MovementDraft => ({
   assetId: "a", tipo: "aporte", fecha: "2026-11-30", monto: "500.000", valor: "", ...overrides,
@@ -68,15 +78,21 @@ describe("valueDraftFrom y valueRequest", () => {
 
 describe("valuationRows", () => {
   it("lista los valores de la inversión del más nuevo al más viejo", () => {
-    expect(valuationRows([BONOS, BINANCE], "a-bonos")).toEqual([
-      { fecha: "2026-11-30", monto: 1800000, borrable: true },
-      { fecha: "2026-01-01", monto: 1000000, borrable: true },
+    expect(valuationRows([BONOS, BINANCE], "a-bonos").map(legible)).toEqual([
+      {
+        fecha: "2026-11-30", monto: 1800000, borrable: true, label: "2026-11-30 · $ 1.800.000,00",
+        correctLabel: "corregir valor del 2026-11-30", deleteLabel: "borrar valor del 2026-11-30",
+      },
+      {
+        fecha: "2026-01-01", monto: 1000000, borrable: true, label: "2026-01-01 · $ 1.000.000,00",
+        correctLabel: "corregir valor del 2026-01-01", deleteLabel: "borrar valor del 2026-01-01",
+      },
     ]);
   });
 
   it("no deja borrar la única valuación", () => {
     const unica = { ...BONOS, valuaciones: [{ fecha: "2026-01-01", monto: 1000000 }] };
-    expect(valuationRows([unica], "a-bonos")).toEqual([{ fecha: "2026-01-01", monto: 1000000, borrable: false }]);
+    expect(valuationRows([unica], "a-bonos").map(({ borrable }) => borrable)).toEqual([false]);
   });
 
   it("sin inversión elegida no hay filas", () => {
@@ -131,8 +147,24 @@ const APORTE = BONOS.movimientos[0];
 
 describe("movementRows", () => {
   it("lista los aportes y retiros del más nuevo al más viejo", () => {
-    expect(movementRows([CON_RETIRO, BINANCE], "a-bonos")).toEqual([RETIRO, APORTE]);
+    expect(movementRows([CON_RETIRO, BINANCE], "a-bonos").map(legible)).toEqual([
+      {
+        ...RETIRO, label: "2026-11-10 · Retiro · $ 200.000,00",
+        correctLabel: "corregir retiro del 2026-11-10", deleteLabel: "borrar retiro del 2026-11-10",
+      },
+      {
+        ...APORTE, label: "2026-06-10 · Aporte · $ 500.000,00",
+        correctLabel: "corregir aporte del 2026-06-10", deleteLabel: "borrar aporte del 2026-06-10",
+      },
+    ]);
     expect(movementRows([CON_RETIRO], "")).toEqual([]);
+  });
+});
+
+describe("movementTypeName", () => {
+  it("nombra el tipo en minúscula para las frases", () => {
+    expect(movementTypeName("aporte")).toBe("aporte");
+    expect(movementTypeName("retiro")).toBe("retiro");
   });
 });
 

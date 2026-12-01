@@ -3,7 +3,7 @@ import type { Currency, InvestmentMovementDTO, InvestmentMovementType, ManualAss
 import {
   currencyOf, investmentOptions, movementCorrectionDraft, movementDraftFrom, movementFormAfterDeletion, movementRequest,
   movementRows, movementUpdateRequest, type InvestmentOption, type MovementDraft, type MovementForm, type MovementRequest,
-  type MovementUpdateRequest,
+  type MovementRow, type MovementUpdateRequest,
 } from "../investmentForms.js";
 
 export interface InvestmentMovementFormState {
@@ -12,7 +12,7 @@ export interface InvestmentMovementFormState {
   currency: Currency;
   request: MovementRequest | null;
   updateRequest: MovementUpdateRequest | null;
-  movimientos: InvestmentMovementDTO[];
+  movimientos: MovementRow[];
   corrigiendo: InvestmentMovementDTO | null;
   setAssetId: (assetId: string) => void;
   setTipo: (tipo: InvestmentMovementType) => void;

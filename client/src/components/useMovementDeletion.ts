@@ -1,9 +1,9 @@
 import { useState } from "react";
-import type { InvestmentMovementDTO } from "@ledgerly/shared";
 import { useDeleteInvestmentMovement } from "../api/hooks.js";
+import type { MovementRow } from "../investmentForms.js";
 
 export interface MovementDeletionState {
-  pending: InvestmentMovementDTO | null;
+  pending: MovementRow | null;
   deleting: boolean;
   error: Error | null;
   askDelete: (movementId: string) => void;
@@ -14,8 +14,8 @@ export interface MovementDeletionState {
 
 export const useMovementDeletion = (
   assetId: string,
-  rows: InvestmentMovementDTO[],
-  onDeleted: (borrado: InvestmentMovementDTO) => void,
+  rows: MovementRow[],
+  onDeleted: (borrado: MovementRow) => void,
 ): MovementDeletionState => {
   const [pendingId, setPendingId] = useState<string | null>(null);
   const { mutate, reset, isPending: deleting, error } = useDeleteInvestmentMovement();

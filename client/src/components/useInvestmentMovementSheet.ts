@@ -1,6 +1,6 @@
 import type { Currency, InvestmentMovementDTO, InvestmentMovementType, ManualAssetDTO } from "@ledgerly/shared";
 import { useAddInvestmentMovement, useUpdateInvestmentMovement } from "../api/hooks.js";
-import type { InvestmentOption, MovementDraft } from "../investmentForms.js";
+import type { InvestmentOption, MovementDraft, MovementRow } from "../investmentForms.js";
 import { useInvestmentMovementForm } from "./useInvestmentMovementForm.js";
 import { useMovementDeletion } from "./useMovementDeletion.js";
 
@@ -8,9 +8,9 @@ export interface InvestmentMovementSheetState {
   draft: MovementDraft;
   options: InvestmentOption[];
   currency: Currency;
-  movimientos: InvestmentMovementDTO[];
+  movimientos: MovementRow[];
   corrigiendo: InvestmentMovementDTO | null;
-  pending: InvestmentMovementDTO | null;
+  pending: MovementRow | null;
   canSave: boolean;
   saving: boolean;
   deleting: boolean;

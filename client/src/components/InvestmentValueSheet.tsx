@@ -2,8 +2,7 @@ import { useRef, type ChangeEvent } from "react";
 import { Alert, Box, Button, IconButton, List, ListItem, ListItemText, TextField, Typography } from "@mui/material";
 import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
 import EditOutlinedIcon from "@mui/icons-material/EditOutlined";
-import type { Currency, ManualAssetDTO } from "@ledgerly/shared";
-import { formatMoney } from "../format.js";
+import type { ManualAssetDTO } from "@ledgerly/shared";
 import { VALUE_LABELS, correctionTitle, deleteValuationMessage, type ValuationRow } from "../investmentForms.js";
 import { ConfirmDialog } from "./ConfirmDialog.js";
 import { InvestmentAssetSelect } from "./InvestmentAssetSelect.js";
@@ -30,37 +29,31 @@ const VALUATION_ROW_SX = { pr: 11 };
 
 interface ValuationListProps {
   rows: ValuationRow[];
-  currency: Currency;
   deleting: boolean;
   onCorrect: (fecha: string) => void;
   onDelete: (fecha: string) => void;
 }
 
-const ValuationList = ({ rows, currency, deleting, onCorrect, onDelete }: ValuationListProps) => {
-  const items = rows.map(({ fecha, monto, borrable }) => (
+const ValuationList = ({ rows, deleting, onCorrect, onDelete }: ValuationListProps) => {
+  const items = rows.map(({ fecha, borrable, label, correctLabel, deleteLabel }) => (
     <ListItem
       key={fecha}
       disableGutters
       sx={VALUATION_ROW_SX}
       secondaryAction={(
         <>
-          <IconButton aria-label={`corregir valor del ${fecha}`} onClick={() => onCorrect(fecha)} sx={iconTapTargetSx}>
+          <IconButton aria-label={correctLabel} onClick={() => onCorrect(fecha)} sx={iconTapTargetSx}>
             <EditOutlinedIcon />
           </IconButton>
           {borrable && (
-            <IconButton
-              aria-label={`borrar valor del ${fecha}`}
-              disabled={deleting}
-              onClick={() => onDelete(fecha)}
-              sx={iconTapTargetSx}
-            >
+            <IconButton aria-label={deleteLabel} disabled={deleting} onClick={() => onDelete(fecha)} sx={iconTapTargetSx}>
               <DeleteOutlineIcon />
             </IconButton>
           )}
         </>
       )}
     >
-      <ListItemText primary={`${fecha} · ${formatMoney(monto, currency)}`} />
+      <ListItemText primary={label} />
     </ListItem>
   ));
 
@@ -92,7 +85,7 @@ const ValueForm = ({ assets, assetId, today, onDone }: ValueFormProps) => {
   );
   const errorAlert = error && <Alert severity="error">{error.message}</Alert>;
   const list = valuaciones.length > 0 && (
-    <ValuationList rows={valuaciones} currency={currency} deleting={deleting} onCorrect={correctAndFocus} onDelete={askDelete} />
+    <ValuationList rows={valuaciones} deleting={deleting} onCorrect={correctAndFocus} onDelete={askDelete} />
   );
   const deleteMessage = pending ? deleteValuationMessage(pending, currency) : "";
 

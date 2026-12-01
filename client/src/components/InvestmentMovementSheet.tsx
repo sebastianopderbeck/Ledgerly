@@ -4,11 +4,10 @@ import {
 } from "@mui/material";
 import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
 import EditOutlinedIcon from "@mui/icons-material/EditOutlined";
-import type { Currency, InvestmentMovementDTO, ManualAssetDTO } from "@ledgerly/shared";
-import { formatMoney } from "../format.js";
+import type { ManualAssetDTO } from "@ledgerly/shared";
 import {
   AMOUNT_LABELS, MOVEMENT_TYPE_LABELS, MOVEMENT_TYPES, VALUE_AFTER_LABEL, deleteMovementMessage, isMovementType,
-  movementCorrectionTitle,
+  movementCorrectionTitle, type MovementRow,
 } from "../investmentForms.js";
 import { ConfirmDialog } from "./ConfirmDialog.js";
 import { InvestmentAssetSelect } from "./InvestmentAssetSelect.js";
@@ -32,8 +31,7 @@ interface MovementFormProps {
 }
 
 interface MovementListProps {
-  rows: InvestmentMovementDTO[];
-  currency: Currency;
+  rows: MovementRow[];
   deleting: boolean;
   onCorrect: (movementId: string) => void;
   onDelete: (movementId: string) => void;
@@ -46,34 +44,26 @@ const typeButtons = MOVEMENT_TYPES.map((tipo) => (
   <ToggleButton key={tipo} value={tipo} sx={tapTargetSx}>{MOVEMENT_TYPE_LABELS[tipo]}</ToggleButton>
 ));
 
-const MovementList = ({ rows, currency, deleting, onCorrect, onDelete }: MovementListProps) => {
-  const items = rows.map(({ id, fecha, tipo, monto }) => {
-    const nombre = MOVEMENT_TYPE_LABELS[tipo].toLowerCase();
-    return (
-      <ListItem
-        key={id}
-        disableGutters
-        sx={MOVEMENT_ROW_SX}
-        secondaryAction={(
-          <>
-            <IconButton aria-label={`corregir ${nombre} del ${fecha}`} onClick={() => onCorrect(id)} sx={iconTapTargetSx}>
-              <EditOutlinedIcon />
-            </IconButton>
-            <IconButton
-              aria-label={`borrar ${nombre} del ${fecha}`}
-              disabled={deleting}
-              onClick={() => onDelete(id)}
-              sx={iconTapTargetSx}
-            >
-              <DeleteOutlineIcon />
-            </IconButton>
-          </>
-        )}
-      >
-        <ListItemText primary={`${fecha} · ${MOVEMENT_TYPE_LABELS[tipo]} · ${formatMoney(monto, currency)}`} />
-      </ListItem>
-    );
-  });
+const MovementList = ({ rows, deleting, onCorrect, onDelete }: MovementListProps) => {
+  const items = rows.map(({ id, label, correctLabel, deleteLabel }) => (
+    <ListItem
+      key={id}
+      disableGutters
+      sx={MOVEMENT_ROW_SX}
+      secondaryAction={(
+        <>
+          <IconButton aria-label={correctLabel} onClick={() => onCorrect(id)} sx={iconTapTargetSx}>
+            <EditOutlinedIcon />
+          </IconButton>
+          <IconButton aria-label={deleteLabel} disabled={deleting} onClick={() => onDelete(id)} sx={iconTapTargetSx}>
+            <DeleteOutlineIcon />
+          </IconButton>
+        </>
+      )}
+    >
+      <ListItemText primary={label} />
+    </ListItem>
+  ));
 
   return (
     <Box>
@@ -119,7 +109,7 @@ const MovementForm = ({ assets, assetId, today, onDone }: MovementFormProps) => 
   );
   const errorAlert = error && <Alert severity="error">{error.message}</Alert>;
   const list = movimientos.length > 0 && (
-    <MovementList rows={movimientos} currency={currency} deleting={deleting} onCorrect={correctAndFocus} onDelete={askDelete} />
+    <MovementList rows={movimientos} deleting={deleting} onCorrect={correctAndFocus} onDelete={askDelete} />
   );
   const deleteMessage = pending ? deleteMovementMessage(pending, currency) : "";
 
