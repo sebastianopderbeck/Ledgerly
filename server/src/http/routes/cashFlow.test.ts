@@ -180,6 +180,19 @@ describe("GET /api/cash-flow", () => {
     expect(mesDe(flow, "2026-11")?.estimados).toContain("Servicios (último monto)");
   });
 
+  it("la cuota del auto pagada con la tarjeta no se resta dos veces", async () => {
+    const statements = await seed();
+    await TransactionModel.create({
+      userId: auth.userId,
+      statementId: statements[1]._id, issuer: "visa_signature", cardLabel: "Visa Signature", date: new Date("2026-08-25"),
+      descriptionRaw: "PLAN DE AHORRO AUTO", merchant: "PLAN DE AHORRO AUTO", category: "Auto", categorySource: "rule",
+      amount: 150_000, currency: "ARS", direction: "debit", type: "purchase", isInstallment: false,
+      installmentCurrent: null, installmentTotal: null, comprobante: null, fingerprint: "plan-auto-20",
+    });
+    const flow = cashFlowDtoSchema.parse((await auth.api.get("/api/cash-flow")).body);
+    expect(mesDe(flow, "2026-09")).toMatchObject({ tarjetas: 328_000, auto: 150_000, margen: 322_000 });
+  });
+
   it("con la base vacía no hay flujo", async () => {
     const res = await auth.api.get("/api/cash-flow");
     expect(res.status).toBe(200);

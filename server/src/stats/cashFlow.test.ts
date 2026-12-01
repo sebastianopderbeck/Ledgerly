@@ -5,6 +5,7 @@ import {
   statementSubscriptionsArs, subscriptionsByStatement, toCashFlowCard, ESTIMADO_SAC, ESTIMADO_SUELDO, ESTIMADO_SUSCRIPCIONES,
   FALTA_AUTO, FALTA_COTIZACION, FALTA_HIPOTECA, FALTA_RECIBO, FALTA_SAC, estimadoAuto, estimadoHipoteca, estimadoServicios,
   estimadoTarjeta, faltaResumen, subscriptionPaymentMonths, cardServicePayments, servicesByStatement, statementServicesArs,
+  autoChargesByStatement, statementAutoArs,
   type CashFlowCard, type CashFlowCardService, type CashFlowInput, type CashFlowPayslip, type CashFlowPlan, type CashFlowService, type CashFlowStatement,
   type CashFlowSubscription,
 } from "./cashFlow.js";
@@ -19,6 +20,7 @@ const statement = (overrides: Partial<CashFlowStatement> = {}): CashFlowStatemen
   suscripcionesArs: 0,
   suscripcionesUsd: 0,
   serviciosArs: 0,
+  autoArs: 0,
   uploadedAt: "2026-09-05T10:00:00.000Z",
   ...overrides,
 });
@@ -909,5 +911,66 @@ describe("buildCashFlow: servicios de tarjeta", () => {
     const flow = buildCashFlow(conResumen("2026-10-02", { serviciosArs: 6_000 }));
     expect(mesDe(flow, "2026-10")?.servicios).toBe(6_000);
     expect(mesDe(flow, "2026-10")?.estimados).not.toContain(estimadoServicios(0));
+  });
+});
+
+describe("autoChargesByStatement", () => {
+  const coupons = [
+    { fecha: "2026-11-11", cuotaNro: 26, monto: 150_000.25 },
+    { fecha: "2026-10-13", cuotaNro: 25, monto: 210_000.75 },
+  ];
+
+  it("suma por resumen los cargos iguales a una cuota del auto en los 60 días antes de su vencimiento", () => {
+    expect(autoChargesByStatement([
+      { statementId: "nov", amount: 150_000.25, date: "2026-10-21" },
+      { statementId: "oct", amount: 210_000.75, date: "2026-09-27" },
+      { statementId: "oct", amount: 1_000, date: "2026-09-28" },
+    ], coupons)).toEqual(new Map([["nov", 150_000.25], ["oct", 210_000.75]]));
+  });
+
+  it("no toma el mismo monto fuera de esa ventana", () => {
+    expect(autoChargesByStatement([
+      { statementId: "antes", amount: 150_000.25, date: "2026-09-01" },
+      { statementId: "despues", amount: 150_000.25, date: "2026-11-12" },
+    ], coupons)).toEqual(new Map());
+  });
+});
+
+describe("statementAutoArs", () => {
+  const base = { saldoArs: 100_000, saldoUsd: 0, suscripcionesArs: 0, suscripcionesUsd: 0, serviciosArs: 0, autoArs: 40_000 };
+
+  it("separa la cuota del auto del resumen", () => {
+    expect(statementAutoArs(base, null)).toBe(40_000);
+  });
+
+  it("no pasa de lo que queda después de suscripciones y servicios", () => {
+    expect(statementAutoArs({ ...base, saldoArs: 50_000, suscripcionesArs: 10_000, serviciosArs: 20_000 }, null)).toBe(20_000);
+  });
+
+  it("con saldo negativo no separa nada", () => {
+    expect(statementAutoArs({ ...base, saldoArs: -1_000 }, null)).toBe(0);
+  });
+});
+
+describe("buildCashFlow: cuota del auto pagada con tarjeta", () => {
+  const conAuto = (autoArs: number): CashFlowInput => {
+    const base = ejemplo();
+    return {
+      ...base,
+      auto: { coupons: [{ fecha: "2026-09-10", cuotaNro: 20, monto: 150_000 }], cuotasTotales: null, aumentoMensual: 0 },
+      statements: base.statements.map((item) => (
+        item.issuer === "visa_signature" && item.closingDate === "2026-09-03" ? { ...item, autoArs } : item
+      )),
+    };
+  };
+
+  it("no la resta dos veces: sale de Tarjetas y queda solo en Auto", () => {
+    const antes = mesDe(buildCashFlow(conAuto(0)), "2026-09");
+    const despues = mesDe(buildCashFlow(conAuto(150_000)), "2026-09");
+    expect(despues).toMatchObject({
+      tarjetas: (antes?.tarjetas ?? 0) - 150_000,
+      auto: 150_000,
+      egresos: (antes?.egresos ?? 0) - 150_000,
+    });
   });
 });
