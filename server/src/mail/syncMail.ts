@@ -164,7 +164,7 @@ const processPart = async (
   return importPart(importFile, ctx, data, part.fileName);
 };
 
-const processParts = async (ctx: RunContext, message: MailMessage, parts: MailPdfPart[], importFile: ImportFile): Promise<void> => {
+const processParts = async (importFile: ImportFile, ctx: RunContext, message: MailMessage, parts: MailPdfPart[]): Promise<void> => {
   for (const part of parts) {
     if (ctx.settled.has(ledgerKey(message.id, part.partId))) continue;
     await recordPart(ctx, message, part.partId, part.fileName, await processPart(importFile, ctx, message, part));
@@ -176,8 +176,8 @@ const processMessage = async (ctx: RunContext, message: MailMessage): Promise<vo
     await recordPart(ctx, message, NO_PDF_PART_ID, NO_PDF_FILE_NAME, { outcome: "skipped", detail: NO_PDF_DETAIL, ...NO_DOCUMENT });
     return;
   }
-  await processParts(ctx, message, message.pdfParts, ctx.importPdf);
-  await processParts(ctx, message, message.imageParts, ctx.importImage);
+  await processParts(ctx.importPdf, ctx, message, message.pdfParts);
+  await processParts(ctx.importImage, ctx, message, message.imageParts);
 };
 
 const scanMailbox = async (scan: ScanContext, maxMessages: number, progress: RunProgress): Promise<void> => {
