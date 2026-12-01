@@ -36,6 +36,7 @@ export async function icloudSourceSetup(env: NodeJS.ProcessEnv, {
       password: fromEnv ?? await readPassword(config.user),
       mailboxes: config.mailboxes,
       since: icloudSearchSince(config, now()),
+      selfAddresses: [config.user],
     }),
   };
 }

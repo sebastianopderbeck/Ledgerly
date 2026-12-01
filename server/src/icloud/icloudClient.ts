@@ -7,6 +7,8 @@ import type { MailClient, MailPdfPart } from "../mail/mailClient.js";
 import { fetchCertisendCouponPdf, extractCertisendCouponIds, isCertisendSender, type CertisendDeps } from "./certisend.js";
 import { ICLOUD_HOST, ICLOUD_PORT } from "./icloudConfig.js";
 import { IcloudApiError, IcloudAuthError, ICLOUD_AUTH_FAILED_MESSAGE } from "./icloudErrors.js";
+import { isImageFile } from "../import/imageFiles.js";
+import { normalizeEmail } from "../auth/authConfig.js";
 
 export interface IcloudAttachmentPart extends MailPdfPart {
   kind: "attachment";
@@ -27,6 +29,7 @@ export interface IcloudCandidate {
   uid: number;
   receivedAt: string;
   pdfParts: IcloudPdfPart[];
+  imageParts: IcloudAttachmentPart[];
 }
 
 export interface ImapSession {
@@ -44,6 +47,7 @@ export interface IcloudClientOptions {
   password: string;
   mailboxes: string[];
   since: Date;
+  selfAddresses: string[];
   createSession?: (options: ImapFlowOptions) => ImapSession;
   certisend?: CertisendDeps;
 }
@@ -63,16 +67,29 @@ const isAuthFailure = (err: unknown): boolean =>
 const fileNameOf = ({ dispositionParameters, parameters }: MessageStructureObject): string =>
   (dispositionParameters?.filename ?? parameters?.name ?? "").trim();
 
-const isPdfLeaf = (node: MessageStructureObject): boolean =>
-  !node.childNodes?.length && (node.type.toLowerCase() === PDF_MIME || PDF_FILE_NAME.test(fileNameOf(node)));
+type LeafMatcher = (node: MessageStructureObject) => boolean;
 
-export function collectImapPdfParts(node: MessageStructureObject): MailPdfPart[] {
+const isLeaf = (node: MessageStructureObject): boolean => !node.childNodes?.length;
+
+const isPdfLeaf: LeafMatcher = (node) =>
+  isLeaf(node) && (node.type.toLowerCase() === PDF_MIME || PDF_FILE_NAME.test(fileNameOf(node)));
+
+const isImageLeaf: LeafMatcher = (node) =>
+  isLeaf(node) && isImageFile({ mimeType: node.type, fileName: fileNameOf(node) });
+
+const collectLeaves = (
+  node: MessageStructureObject, matches: LeafMatcher, fallbackName: (partId: string) => string,
+): MailPdfPart[] => {
   const partId = node.part ?? ROOT_PART_ID;
-  const own = isPdfLeaf(node)
-    ? [{ partId, fileName: fileNameOf(node) || `adjunto-${partId}.pdf`, size: node.size ?? 0 }]
-    : [];
-  return [...own, ...(node.childNodes ?? []).flatMap(collectImapPdfParts)];
-}
+  const own = matches(node) ? [{ partId, fileName: fileNameOf(node) || fallbackName(partId), size: node.size ?? 0 }] : [];
+  return [...own, ...(node.childNodes ?? []).flatMap((child) => collectLeaves(child, matches, fallbackName))];
+};
+
+export const collectImapPdfParts = (node: MessageStructureObject): MailPdfPart[] =>
+  collectLeaves(node, isPdfLeaf, (partId) => `adjunto-${partId}.pdf`);
+
+export const collectImapImageParts = (node: MessageStructureObject): MailPdfPart[] =>
+  collectLeaves(node, isImageLeaf, (partId) => `imagen-${partId}`);
 
 export function imapMessageId(mailbox: string, uidValidity: bigint, uid: number, headerId: string | undefined): string {
   const fromHeader = headerId?.trim().replace(/^<|>$/g, "") ?? "";
@@ -100,20 +117,26 @@ const certisendPart = (couponId: string): IcloudCertisendPart => ({
   size: 0,
 });
 
+interface CandidateExtras {
+  couponIds: string[];
+  fromSelf: boolean;
+}
+
 const toCandidate = (
-  mailbox: string, uidValidity: bigint, message: FetchMessageObject, couponIds: string[] = [],
+  mailbox: string, uidValidity: bigint, message: FetchMessageObject, { couponIds, fromSelf }: CandidateExtras,
 ): IcloudCandidate | null => {
   if (!message.bodyStructure) return null;
-  const attachments = collectImapPdfParts(message.bodyStructure)
-    .map((part): IcloudPdfPart => ({ ...part, kind: "attachment", mailbox, uid: message.uid }));
-  const pdfParts = [...attachments, ...couponIds.map(certisendPart)];
-  if (pdfParts.length === 0) return null;
+  const asAttachment = (part: MailPdfPart): IcloudAttachmentPart => ({ ...part, kind: "attachment", mailbox, uid: message.uid });
+  const pdfParts = [...collectImapPdfParts(message.bodyStructure).map(asAttachment), ...couponIds.map(certisendPart)];
+  const imageParts = fromSelf ? collectImapImageParts(message.bodyStructure).map(asAttachment) : [];
+  if (pdfParts.length === 0 && imageParts.length === 0) return null;
   return {
     id: imapMessageId(mailbox, uidValidity, message.uid, message.envelope?.messageId),
     mailbox,
     uid: message.uid,
     receivedAt: toIso(message.internalDate),
     pdfParts,
+    imageParts,
   };
 };
 
@@ -156,8 +179,11 @@ const connectError = (err: unknown): Error =>
     : new IcloudApiError(`No se pudo conectar con iCloud: ${messageOf(err)}`));
 
 export async function openIcloudClient({
-  user, password, mailboxes, since, createSession = createImapSession, certisend,
+  user, password, mailboxes, since, selfAddresses, createSession = createImapSession, certisend,
 }: IcloudClientOptions): Promise<MailClient<IcloudPdfPart>> {
+  const ownAddresses = new Set(selfAddresses.map(normalizeEmail));
+  const isFromSelf = ({ envelope }: FetchMessageObject): boolean =>
+    ownAddresses.has(normalizeEmail(envelope?.from?.[0]?.address ?? ""));
   const session = createSession({ host: ICLOUD_HOST, port: ICLOUD_PORT, secure: true, auth: { user, pass: password }, logger: false });
   await session.connect().catch((err: unknown) => {
     throw connectError(err);
@@ -199,7 +225,9 @@ export async function openIcloudClient({
         couponIds.set(message.uid, await couponIdsOf(message));
       }
       return messages
-        .map((message) => toCandidate(mailbox, uidValidity, message, couponIds.get(message.uid)))
+        .map((message) => toCandidate(mailbox, uidValidity, message, {
+          couponIds: couponIds.get(message.uid) ?? [], fromSelf: isFromSelf(message),
+        }))
         .filter(isCandidate);
     } catch (err) {
       throw new IcloudApiError(`iCloud falló al revisar «${mailbox}»: ${messageOf(err)}`);
@@ -218,7 +246,7 @@ export async function openIcloudClient({
     async getMessage(id) {
       const candidate = known.get(id);
       if (!candidate) throw new IcloudApiError(`iCloud no encontró el mail ${id}.`);
-      return { id, receivedAt: candidate.receivedAt, pdfParts: candidate.pdfParts, imageParts: [] };
+      return { id, receivedAt: candidate.receivedAt, pdfParts: candidate.pdfParts, imageParts: candidate.imageParts };
     },
 
     async downloadPart(_messageId, part) {
