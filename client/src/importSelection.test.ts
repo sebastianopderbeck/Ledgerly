@@ -38,6 +38,12 @@ describe("checkImportSelection", () => {
     expect(checkImportSelection([file("export.zip", "application/x-zip-compressed")])).toBeNull();
   });
 
+  it("no acepta por el tipo un archivo sin extensión CSV o ZIP", () => {
+    expect(checkImportSelection([file("export", "text/csv")])).toBe(TYPE_MESSAGE);
+    expect(checkImportSelection([file("export", "application/zip")])).toBe(TYPE_MESSAGE);
+    expect(checkImportSelection([file("datos.xls", "application/vnd.ms-excel")])).toBe(TYPE_MESSAGE);
+  });
+
   it("rechaza dos PDF", () => {
     expect(checkImportSelection([pdf("a.pdf"), pdf("b.pdf")])).toBe("Los PDF y las imágenes se suben de a uno");
   });
@@ -71,6 +77,10 @@ describe("tradingImportMessage", () => {
 
   it("cuenta los movimientos nuevos y los que ya estaban", () => {
     expect(tradingImportMessage(result({}))).toBe("Trading: 21 movimientos nuevos (2 ya estaban)");
+  });
+
+  it("usa el singular con un solo movimiento", () => {
+    expect(tradingImportMessage(result({ nuevos: 1, repetidos: 1 }))).toBe("Trading: 1 movimiento nuevo (1 ya estaba)");
   });
 
   it("avisa cuando el export ya estaba importado", () => {

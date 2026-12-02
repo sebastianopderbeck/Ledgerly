@@ -10,17 +10,14 @@ const TOO_MANY_FILES = `Subí hasta ${MAX_IMPORT_FILES} archivos`;
 
 const DOCUMENT_TYPES = ["application/pdf", "image/png", "image/jpeg", "image/heic"];
 const DOCUMENT_EXTENSIONS = /\.(pdf|png|jpe?g|heic)$/i;
-const CSV_TYPES = ["text/csv", "application/vnd.ms-excel"];
 const CSV_EXTENSION = /\.csv$/i;
-const ZIP_TYPES = ["application/zip", "application/x-zip-compressed"];
 const ZIP_EXTENSION = /\.zip$/i;
 
 type ImportFileClass = "document" | "export" | "unsupported";
 
 const classify = ({ type, name }: File): ImportFileClass => {
   if (DOCUMENT_TYPES.includes(type) || DOCUMENT_EXTENSIONS.test(name)) return "document";
-  if (CSV_TYPES.includes(type) || CSV_EXTENSION.test(name)) return "export";
-  if (ZIP_TYPES.includes(type) || ZIP_EXTENSION.test(name)) return "export";
+  if (CSV_EXTENSION.test(name) || ZIP_EXTENSION.test(name)) return "export";
   return "unsupported";
 };
 
@@ -33,7 +30,12 @@ export const checkImportSelection = (files: File[]): string | null => {
   return null;
 };
 
+const newMovementsLabel = (count: number): string =>
+  `${count} ${count === 1 ? "movimiento nuevo" : "movimientos nuevos"}`;
+
+const alreadyThereLabel = (count: number): string => `${count} ${count === 1 ? "ya estaba" : "ya estaban"}`;
+
 export const tradingImportMessage = ({ status, nuevos, repetidos }: TradingImportResultDTO): string =>
   status === "duplicate"
     ? "Ese export de trading ya estaba importado"
-    : `Trading: ${nuevos} movimientos nuevos (${repetidos} ya estaban)`;
+    : `Trading: ${newMovementsLabel(nuevos)} (${alreadyThereLabel(repetidos)})`;
