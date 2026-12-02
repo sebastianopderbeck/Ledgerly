@@ -139,6 +139,9 @@ export const tradingNoRowsText = (selection: YearSelection): string =>
 export const unknownRowsNote = (count: number): string =>
   `Hay ${count} movimientos que no reconozco; su monto quedó dentro del copy trading.`;
 
+export const tradingFootnote = ({ avisos }: TradingDTO): string =>
+  (avisos.desconocidos > 0 ? `${TRADING_FOOTNOTE} ${unknownRowsNote(avisos.desconocidos)}` : TRADING_FOOTNOTE);
+
 export type TradingKpiKey = "trades" | "ganados" | "ganancia" | "perdida";
 
 export interface TradingKpi {

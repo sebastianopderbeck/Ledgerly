@@ -5,7 +5,7 @@ import { TRADING } from "./testing/tradingFixtures.js";
 import {
   TRADE_STATES, TRADING_COPY_NOTE, TRADING_EMPTY_TEXT, TRADING_FOOTNOTE, TRADING_INTRO, TRADING_RECENT_COUNT,
   showAllTradesLabel, tradeTitle, tradingBars, tradingInsight, tradingNoRowsText, tradingSubtitle, tradingVerdict,
-  unknownRowsNote, visibleTrades, winRateSub, tradingKpis, amountTone, tradingBarsRange, splitTickLabel, tradingBarLabel, tradingBarsDomain,
+  unknownRowsNote, tradingFootnote, visibleTrades, winRateSub, tradingKpis, amountTone, tradingBarsRange, splitTickLabel, tradingBarLabel, tradingBarsDomain,
 } from "./trading.js";
 
 const YEAR_2026 = { kind: "years" as const, years: ["2026"] };
@@ -177,6 +177,17 @@ describe("visibleTrades", () => {
 
   it("muestra todos si está expandido", () => {
     expect(visibleTrades(lista, true)).toEqual(lista);
+  });
+});
+
+describe("tradingFootnote", () => {
+  it("es la nota base cuando no hay movimientos desconocidos", () => {
+    expect(tradingFootnote(TRADING)).toBe(TRADING_FOOTNOTE);
+  });
+
+  it("suma el aviso de los movimientos que no reconoce", () => {
+    const dto: TradingDTO = { ...TRADING, avisos: { desconocidos: 3 } };
+    expect(tradingFootnote(dto)).toBe(`${TRADING_FOOTNOTE} ${unknownRowsNote(3)}`);
   });
 });
 
