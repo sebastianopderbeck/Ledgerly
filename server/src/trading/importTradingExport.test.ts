@@ -1,5 +1,5 @@
 import mongoose from "mongoose";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { TradingEntryModel, TradingImportModel } from "../db/models.js";
 import { IngestionError } from "../ingestion/errors.js";
 import { baseScenarioFiles, exportZip, fundCsv, headerOnlyCsv } from "../testing/tradingFixtures.js";
@@ -151,5 +151,24 @@ describe("importTradingExport", () => {
     await importTradingExport({ userId: otherUserId, files: csvUploads(baseScenarioFiles()) });
     const result = await importTradingExport({ userId, files: csvUploads(baseScenarioFiles()) });
     expect(result).toMatchObject({ status: "imported", nuevos: 22, repetidos: 0 });
+  });
+
+  it("importa una fila con el tipo vacío como desconocida", async () => {
+    const files = {
+      ...baseScenarioFiles(),
+      [EXPORT_FILE_NAMES.fund]: fundCsv([{ time: "2026-07-01 10:00:00", type: "", amount: 50, saldo: 50 }]),
+    };
+    const result = await importTradingExport({ userId, files: csvUploads(files) });
+    expect(result.status).toBe("imported");
+    const entry = await TradingEntryModel.findOne({ userId, cuenta: "fund", tipo: "" });
+    expect(entry?.categoria).toBe("desconocido");
+  });
+
+  it("si falla guardar los movimientos no deja el import a medias", async () => {
+    const insert = vi.spyOn(TradingEntryModel, "insertMany").mockRejectedValueOnce(new Error("falló"));
+    await expect(importTradingExport({ userId, files: csvUploads(baseScenarioFiles()) })).rejects.toThrow("falló");
+    insert.mockRestore();
+    expect(await TradingImportModel.countDocuments({ userId })).toBe(0);
+    expect(await TradingEntryModel.countDocuments({ userId })).toBe(0);
   });
 });

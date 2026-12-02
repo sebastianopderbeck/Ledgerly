@@ -130,7 +130,13 @@ export const importTradingExport = async ({
       repetidos,
       ignorados,
     });
-    await TradingEntryModel.insertMany(fresh.map((row) => ({ ...row, userId, importId: created._id })));
+    try {
+      await TradingEntryModel.insertMany(fresh.map((row) => ({ ...row, userId, importId: created._id })));
+    } catch (error) {
+      await TradingEntryModel.deleteMany({ userId, importId: created._id });
+      await TradingImportModel.deleteOne({ _id: created._id, userId });
+      throw error;
+    }
   }
 
   return {
