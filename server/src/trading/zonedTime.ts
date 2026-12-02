@@ -11,8 +11,12 @@ export const isValidTimeZone = (timeZone: string): boolean => {
   }
 };
 
-const formatter = (timeZone: string) =>
-  new Intl.DateTimeFormat("en-US", {
+const wallFormatters = new Map<string, Intl.DateTimeFormat>();
+
+const formatter = (timeZone: string): Intl.DateTimeFormat => {
+  const cached = wallFormatters.get(timeZone);
+  if (cached) return cached;
+  const created = new Intl.DateTimeFormat("en-US", {
     timeZone,
     hourCycle: "h23",
     year: "numeric",
@@ -22,6 +26,9 @@ const formatter = (timeZone: string) =>
     minute: "2-digit",
     second: "2-digit",
   });
+  wallFormatters.set(timeZone, created);
+  return created;
+};
 
 const offsetMs = (at: Date, timeZone: string): number => {
   const parts = formatter(timeZone).formatToParts(at);
@@ -48,13 +55,13 @@ export const wallTimeToUtc = (wall: string, timeZone: string): Date => {
   return new Date(naive - offsetMs(new Date(firstGuess), timeZone));
 };
 
-export const argentinaDate = (at: Date): string => {
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone: AR_TIME_ZONE,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(at);
-};
+const argentinaDateFormatter = new Intl.DateTimeFormat("en-CA", {
+  timeZone: AR_TIME_ZONE,
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+});
+
+export const argentinaDate = (at: Date): string => argentinaDateFormatter.format(at);
 
 export const argentinaDayStart = (fecha: string): Date => wallTimeToUtc(`${fecha} 00:00:00`, AR_TIME_ZONE);
