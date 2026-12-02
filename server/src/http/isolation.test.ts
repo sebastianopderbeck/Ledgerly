@@ -72,6 +72,8 @@ describe("aislamiento entre usuarios", () => {
     expect((await beto.api.patch(`/api/fixed-services/${service.id}`).send({ monto: 1 })).status).toBe(404);
     expect((await beto.api.delete(`/api/fixed-services/${service.id}`)).status).toBe(404);
     expect((await beto.api.patch(`/api/net-worth/assets/${asset.id}`).send({ nombre: "X" })).status).toBe(404);
+    expect((await beto.api.patch(`/api/net-worth/assets/${asset.id}/movements/${asset.id}`)
+      .send({ fecha: "2026-10-01", tipo: "aporte", monto: 1 })).status).toBe(404);
     expect((await beto.api.patch(`/api/category-rules/${rule.id}`).send({ category: "Otros" })).status).toBe(404);
 
     expect((await beto.api.post("/api/budgets").send({ category: "Comida", topeArs: 1000 })).status).toBe(201);

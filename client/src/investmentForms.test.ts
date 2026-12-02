@@ -1,10 +1,22 @@
 import { describe, it, expect } from "vitest";
-import { BINANCE, BONOS } from "./testing/investmentFixtures.js";
+import { BINANCE, BONOS, shown } from "./testing/investmentFixtures.js";
 import {
-  investmentOptions, movementDraftFrom, movementRequest, valueDraftFrom, valueRequest, type MovementDraft,
+  correctionDraft, correctionTitle, deleteMovementMessage, deleteValuationMessage, formAfterDeletion, investmentOptions,
+  movementCorrectionDraft, movementCorrectionTitle, movementDraftFrom, movementFormAfterDeletion, movementRequest, movementRows, movementTypeName,
+  movementUpdateRequest, valuationRows, valueDraftFrom, valueRequest, type MovementDraft,
 } from "./investmentForms.js";
 
 const TODAY = "2026-12-01";
+
+interface LabeledRow {
+  label: string;
+  correctLabel: string;
+  deleteLabel: string;
+}
+
+const legible = <Row extends LabeledRow>(row: Row): Row => ({
+  ...row, label: shown(row.label), correctLabel: shown(row.correctLabel), deleteLabel: shown(row.deleteLabel),
+});
 
 const movement = (overrides: Partial<MovementDraft> = {}): MovementDraft => ({
   assetId: "a", tipo: "aporte", fecha: "2026-11-30", monto: "500.000", valor: "", ...overrides,
@@ -61,5 +73,133 @@ describe("valueDraftFrom y valueRequest", () => {
     });
     expect(valueRequest({ assetId: "", fecha: TODAY, valor: "1" }, TODAY)).toBeNull();
     expect(valueRequest({ assetId: "a-bonos", fecha: TODAY, valor: "" }, TODAY)).toBeNull();
+  });
+});
+
+describe("valuationRows", () => {
+  it("lista los valores de la inversión del más nuevo al más viejo", () => {
+    expect(valuationRows([BONOS, BINANCE], "a-bonos").map(legible)).toEqual([
+      {
+        fecha: "2026-11-30", monto: 1800000, borrable: true, label: "2026-11-30 · $ 1.800.000,00",
+        correctLabel: "corregir valor del 2026-11-30", deleteLabel: "borrar valor del 2026-11-30",
+      },
+      {
+        fecha: "2026-01-01", monto: 1000000, borrable: true, label: "2026-01-01 · $ 1.000.000,00",
+        correctLabel: "corregir valor del 2026-01-01", deleteLabel: "borrar valor del 2026-01-01",
+      },
+    ]);
+  });
+
+  it("no deja borrar la única valuación", () => {
+    const unica = { ...BONOS, valuaciones: [{ fecha: "2026-01-01", monto: 1000000 }] };
+    expect(valuationRows([unica], "a-bonos").map(({ borrable }) => borrable)).toEqual([false]);
+  });
+
+  it("sin inversión elegida no hay filas", () => {
+    expect(valuationRows([BONOS], "")).toEqual([]);
+  });
+});
+
+describe("correctionDraft", () => {
+  it("carga la fecha y el monto del valor a corregir", () => {
+    expect(correctionDraft("a-bonos", { fecha: "2026-01-01", monto: 1000000 })).toEqual({
+      assetId: "a-bonos", fecha: "2026-01-01", valor: "1.000.000",
+    });
+  });
+});
+
+describe("textos de la corrección y el borrado", () => {
+  it("nombra la fecha y el monto", () => {
+    expect(correctionTitle("2026-01-01")).toBe("Corregir valor del 2026-01-01");
+    expect(shown(deleteValuationMessage({ fecha: "2026-11-30", monto: 1800000 }, "ARS")))
+      .toBe("¿Borrar el valor del 2026-11-30 ($ 1.800.000,00)?");
+  });
+});
+
+describe("formAfterDeletion", () => {
+  const BORRADA = { fecha: "2026-11-30", monto: 1800000 };
+
+  it("si se borra el valor que se corrige vuelve a uno nuevo sin el monto borrado", () => {
+    const form = { draft: { assetId: "a-bonos", fecha: "2026-11-30", valor: "1.900.000" }, corrigiendo: "2026-11-30" };
+    expect(formAfterDeletion(form, [BONOS], TODAY, BORRADA)).toEqual({
+      draft: { assetId: "a-bonos", fecha: TODAY, valor: "1.000.000" }, corrigiendo: null,
+    });
+  });
+
+  it("si el valor precargado era el borrado lo cambia por el último que queda", () => {
+    const form = { draft: { assetId: "a-bonos", fecha: "2026-11-15", valor: "1.800.000" }, corrigiendo: null };
+    expect(formAfterDeletion(form, [BONOS], TODAY, BORRADA)).toEqual({
+      draft: { assetId: "a-bonos", fecha: "2026-11-15", valor: "1.000.000" }, corrigiendo: null,
+    });
+  });
+
+  it("no toca lo que escribiste ni otra corrección", () => {
+    const escrito = { draft: { assetId: "a-bonos", fecha: TODAY, valor: "2.000.000" }, corrigiendo: null };
+    const otra = { draft: { assetId: "a-bonos", fecha: "2026-01-01", valor: "1.800.000" }, corrigiendo: "2026-01-01" };
+    expect(formAfterDeletion(escrito, [BONOS], TODAY, BORRADA)).toBe(escrito);
+    expect(formAfterDeletion(otra, [BONOS], TODAY, BORRADA)).toBe(otra);
+  });
+});
+
+const RETIRO = { id: "m2", fecha: "2026-11-10", tipo: "retiro" as const, monto: 200000 };
+const CON_RETIRO = { ...BONOS, movimientos: [...BONOS.movimientos, RETIRO] };
+const APORTE = BONOS.movimientos[0];
+
+describe("movementRows", () => {
+  it("lista los aportes y retiros del más nuevo al más viejo", () => {
+    expect(movementRows([CON_RETIRO, BINANCE], "a-bonos").map(legible)).toEqual([
+      {
+        ...RETIRO, label: "2026-11-10 · Retiro · $ 200.000,00",
+        correctLabel: "corregir retiro del 2026-11-10 de $ 200.000,00", deleteLabel: "borrar retiro del 2026-11-10 de $ 200.000,00",
+      },
+      {
+        ...APORTE, label: "2026-06-10 · Aporte · $ 500.000,00",
+        correctLabel: "corregir aporte del 2026-06-10 de $ 500.000,00", deleteLabel: "borrar aporte del 2026-06-10 de $ 500.000,00",
+      },
+    ]);
+    expect(movementRows([CON_RETIRO], "")).toEqual([]);
+  });
+});
+
+describe("movementTypeName", () => {
+  it("nombra el tipo en minúscula para las frases", () => {
+    expect(movementTypeName("aporte")).toBe("aporte");
+    expect(movementTypeName("retiro")).toBe("retiro");
+  });
+});
+
+describe("corrección de un movimiento", () => {
+  it("carga el movimiento en el borrador sin valor después", () => {
+    expect(movementCorrectionDraft("a-bonos", APORTE)).toEqual({
+      assetId: "a-bonos", tipo: "aporte", fecha: "2026-06-10", monto: "500.000", valor: "",
+    });
+  });
+
+  it("nombra el tipo, la fecha y el monto", () => {
+    expect(movementCorrectionTitle(APORTE)).toBe("Corregir aporte del 2026-06-10");
+    expect(movementCorrectionTitle(RETIRO)).toBe("Corregir retiro del 2026-11-10");
+    expect(shown(deleteMovementMessage(RETIRO, "ARS"))).toBe("¿Borrar el retiro del 2026-11-10 ($ 200.000,00)?");
+  });
+
+  it("arma el pedido de corrección sin valor", () => {
+    expect(movementUpdateRequest(movement({ assetId: "a-bonos", valor: "1.000" }), TODAY, "m1")).toEqual({
+      id: "a-bonos", movementId: "m1", body: { fecha: "2026-11-30", tipo: "aporte", monto: 500000 },
+    });
+    expect(movementUpdateRequest(movement({ monto: "" }), TODAY, "m1")).toBeNull();
+    expect(movementUpdateRequest(movement({ fecha: "2026-12-02" }), TODAY, "m1")).toBeNull();
+  });
+});
+
+describe("movementFormAfterDeletion", () => {
+  it("si se borra el que se corrige vuelve a uno nuevo", () => {
+    const form = { draft: movementCorrectionDraft("a-bonos", APORTE), corrigiendo: APORTE };
+    expect(movementFormAfterDeletion(form, [CON_RETIRO], TODAY, APORTE)).toEqual({
+      draft: { assetId: "a-bonos", tipo: "aporte", fecha: TODAY, monto: "", valor: "" }, corrigiendo: null,
+    });
+  });
+
+  it("si se borra otro no cambia nada", () => {
+    const form = { draft: movementCorrectionDraft("a-bonos", APORTE), corrigiendo: APORTE };
+    expect(movementFormAfterDeletion(form, [CON_RETIRO], TODAY, RETIRO)).toBe(form);
   });
 });

@@ -1,9 +1,11 @@
 import type {
-  Currency, InvestmentMovementCreateDTO, InvestmentMovementType, ManualAssetDTO, ManualAssetUpdateDTO,
+  AssetValuationDTO, Currency, InvestmentMovementCreateDTO, InvestmentMovementDTO, InvestmentMovementType,
+  InvestmentMovementUpdateDTO, ManualAssetDTO, ManualAssetUpdateDTO,
 } from "@ledgerly/shared";
+import { formatMoney } from "./format.js";
 import { classLabel } from "./investments.js";
 import { formatMoneyInput, parseMoneyInput } from "./moneyInput.js";
-import { latestValuation } from "./netWorth.js";
+import { latestValuation, movementsNewestFirst, valuationsNewestFirst } from "./netWorth.js";
 
 export interface InvestmentOption {
   id: string;
@@ -22,6 +24,36 @@ export interface ValueDraft {
   assetId: string;
   fecha: string;
   valor: string;
+}
+
+export interface ValueForm {
+  draft: ValueDraft;
+  corrigiendo: string | null;
+}
+
+export interface RowLabels {
+  label: string;
+  correctLabel: string;
+  deleteLabel: string;
+}
+
+export interface ValuationRow extends RowLabels {
+  fecha: string;
+  monto: number;
+  borrable: boolean;
+}
+
+export interface MovementRow extends InvestmentMovementDTO, RowLabels {}
+
+export interface MovementForm {
+  draft: MovementDraft;
+  corrigiendo: InvestmentMovementDTO | null;
+}
+
+export interface MovementUpdateRequest {
+  id: string;
+  movementId: string;
+  body: InvestmentMovementUpdateDTO;
 }
 
 export interface MovementRequest {
@@ -92,3 +124,80 @@ export function valueRequest(draft: ValueDraft, today: string): ValueRequest | n
   if (draft.assetId === "" || monto === null || !isValidDate(draft.fecha, today)) return null;
   return { id: draft.assetId, body: { valuacion: { fecha: draft.fecha, monto } } };
 }
+
+export function valuationRows(assets: ManualAssetDTO[], assetId: string): ValuationRow[] {
+  const asset = findAsset(assets, assetId);
+  if (!asset) return [];
+  const borrable = asset.valuaciones.length > 1;
+  return valuationsNewestFirst(asset).map(({ fecha, monto }) => ({
+    fecha,
+    monto,
+    borrable,
+    label: `${fecha} · ${formatMoney(monto, asset.moneda)}`,
+    correctLabel: `corregir valor del ${fecha}`,
+    deleteLabel: `borrar valor del ${fecha}`,
+  }));
+}
+
+export const correctionDraft = (assetId: string, { fecha, monto }: AssetValuationDTO): ValueDraft => ({
+  assetId, fecha, valor: formatMoneyInput(monto),
+});
+
+export const correctionTitle = (fecha: string): string => `Corregir valor del ${fecha}`;
+
+export const deleteValuationMessage = ({ fecha, monto }: AssetValuationDTO, moneda: Currency): string =>
+  `¿Borrar el valor del ${fecha} (${formatMoney(monto, moneda)})?`;
+
+export function formAfterDeletion(form: ValueForm, assets: ManualAssetDTO[], today: string, borrada: AssetValuationDTO): ValueForm {
+  const { draft, corrigiendo } = form;
+  const restantes = assets.map((asset) => (asset.id === draft.assetId
+    ? { ...asset, valuaciones: asset.valuaciones.filter(({ fecha }) => fecha !== borrada.fecha) }
+    : asset));
+  const nuevo = valueDraftFrom(restantes, today, draft.assetId);
+  if (corrigiendo === borrada.fecha) return { draft: nuevo, corrigiendo: null };
+  if (corrigiendo === null && draft.valor === formatMoneyInput(borrada.monto)) return { draft: { ...draft, valor: nuevo.valor }, corrigiendo };
+  return form;
+}
+
+export const movementTypeName = (tipo: InvestmentMovementType): string => MOVEMENT_TYPE_LABELS[tipo].toLowerCase();
+
+export const movementRows = (assets: ManualAssetDTO[], assetId: string): MovementRow[] => {
+  const asset = findAsset(assets, assetId);
+  if (!asset) return [];
+  return movementsNewestFirst(asset).map((movimiento) => {
+    const { fecha, tipo, monto } = movimiento;
+    const importe = formatMoney(monto, asset.moneda);
+    const detalle = `${movementTypeName(tipo)} del ${fecha} de ${importe}`;
+    return {
+      ...movimiento,
+      label: `${fecha} · ${MOVEMENT_TYPE_LABELS[tipo]} · ${importe}`,
+      correctLabel: `corregir ${detalle}`,
+      deleteLabel: `borrar ${detalle}`,
+    };
+  });
+};
+
+export const movementCorrectionDraft = (assetId: string, { fecha, tipo, monto }: InvestmentMovementDTO): MovementDraft => ({
+  assetId, tipo, fecha, monto: formatMoneyInput(monto), valor: "",
+});
+
+export const movementCorrectionTitle = ({ fecha, tipo }: InvestmentMovementDTO): string =>
+  `Corregir ${movementTypeName(tipo)} del ${fecha}`;
+
+export const deleteMovementMessage = ({ fecha, tipo, monto }: InvestmentMovementDTO, moneda: Currency): string =>
+  `¿Borrar el ${movementTypeName(tipo)} del ${fecha} (${formatMoney(monto, moneda)})?`;
+
+export function movementUpdateRequest(draft: MovementDraft, today: string, movementId: string): MovementUpdateRequest | null {
+  const monto = parseMoneyInput(draft.monto);
+  if (draft.assetId === "" || monto === null || monto <= 0 || !isValidDate(draft.fecha, today)) return null;
+  return { id: draft.assetId, movementId, body: { fecha: draft.fecha, tipo: draft.tipo, monto } };
+}
+
+export const movementFormAfterDeletion = (
+  form: MovementForm,
+  assets: ManualAssetDTO[],
+  today: string,
+  borrado: InvestmentMovementDTO,
+): MovementForm => (form.corrigiendo?.id === borrado.id
+  ? { draft: movementDraftFrom(assets, today, form.draft.assetId), corrigiendo: null }
+  : form);

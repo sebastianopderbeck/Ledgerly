@@ -1,12 +1,19 @@
-import type { ChangeEvent, MouseEvent } from "react";
-import { Alert, Box, Button, TextField, ToggleButton, ToggleButtonGroup } from "@mui/material";
+import { useRef, type ChangeEvent, type MouseEvent } from "react";
+import {
+  Alert, Box, Button, IconButton, List, ListItem, ListItemText, TextField, ToggleButton, ToggleButtonGroup, Typography,
+} from "@mui/material";
+import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
+import EditOutlinedIcon from "@mui/icons-material/EditOutlined";
 import type { ManualAssetDTO } from "@ledgerly/shared";
-import { useAddInvestmentMovement } from "../api/hooks.js";
-import { AMOUNT_LABELS, MOVEMENT_TYPE_LABELS, MOVEMENT_TYPES, VALUE_AFTER_LABEL, isMovementType } from "../investmentForms.js";
+import {
+  AMOUNT_LABELS, MOVEMENT_TYPE_LABELS, MOVEMENT_TYPES, VALUE_AFTER_LABEL, deleteMovementMessage, isMovementType,
+  movementCorrectionTitle, type MovementRow,
+} from "../investmentForms.js";
+import { ConfirmDialog } from "./ConfirmDialog.js";
 import { InvestmentAssetSelect } from "./InvestmentAssetSelect.js";
 import { ResponsiveSheet } from "./ResponsiveSheet.js";
-import { tapTargetSx } from "./tapTarget.js";
-import { useInvestmentMovementForm } from "./useInvestmentMovementForm.js";
+import { iconTapTargetSx, tapTargetSx } from "./tapTarget.js";
+import { useInvestmentMovementSheet } from "./useInvestmentMovementSheet.js";
 
 interface InvestmentMovementSheetProps {
   open: boolean;
@@ -23,16 +30,55 @@ interface MovementFormProps {
   onDone: () => void;
 }
 
+interface MovementListProps {
+  rows: MovementRow[];
+  deleting: boolean;
+  onCorrect: (movementId: string) => void;
+  onDelete: (movementId: string) => void;
+}
+
 const VALUE_AFTER_HELPER = "Opcional: si lo anotás, el aporte ya queda valuado.";
+const MOVEMENT_ROW_SX = { pr: 11 };
 
 const typeButtons = MOVEMENT_TYPES.map((tipo) => (
   <ToggleButton key={tipo} value={tipo} sx={tapTargetSx}>{MOVEMENT_TYPE_LABELS[tipo]}</ToggleButton>
 ));
 
+const MovementList = ({ rows, deleting, onCorrect, onDelete }: MovementListProps) => {
+  const items = rows.map(({ id, label, correctLabel, deleteLabel }) => (
+    <ListItem
+      key={id}
+      disableGutters
+      sx={MOVEMENT_ROW_SX}
+      secondaryAction={(
+        <>
+          <IconButton aria-label={correctLabel} onClick={() => onCorrect(id)} sx={iconTapTargetSx}>
+            <EditOutlinedIcon />
+          </IconButton>
+          <IconButton aria-label={deleteLabel} disabled={deleting} onClick={() => onDelete(id)} sx={iconTapTargetSx}>
+            <DeleteOutlineIcon />
+          </IconButton>
+        </>
+      )}
+    >
+      <ListItemText primary={label} />
+    </ListItem>
+  ));
+
+  return (
+    <Box>
+      <Typography variant="subtitle2">Aportes y retiros</Typography>
+      <List dense disablePadding aria-label="aportes y retiros">{items}</List>
+    </Box>
+  );
+};
+
 const MovementForm = ({ assets, assetId, today, onDone }: MovementFormProps) => {
-  const { draft, options, currency, request, setAssetId, setTipo, setFecha, setMonto, setValor } =
-    useInvestmentMovementForm(assets, today, assetId);
-  const { mutate, isPending, error } = useAddInvestmentMovement();
+  const {
+    draft, options, currency, movimientos, corrigiendo, pending, canSave, saving, deleting, error, setTipo, setFecha,
+    setMonto, setValor, selectAsset, correct, cancelCorrection, save, askDelete, cancelDelete, confirmDelete,
+  } = useInvestmentMovementSheet(assets, today, assetId, onDone);
+  const montoRef = useRef<HTMLInputElement>(null);
 
   const changeTipo = (_event: MouseEvent<HTMLElement>, value: unknown) => {
     if (isMovementType(value)) setTipo(value);
@@ -40,15 +86,37 @@ const MovementForm = ({ assets, assetId, today, onDone }: MovementFormProps) => 
   const changeFecha = (event: ChangeEvent<HTMLInputElement>) => setFecha(event.target.value);
   const changeMonto = (event: ChangeEvent<HTMLInputElement>) => setMonto(event.target.value);
   const changeValor = (event: ChangeEvent<HTMLInputElement>) => setValor(event.target.value);
-  const save = () => {
-    if (request) mutate(request, { onSuccess: onDone });
+  const correctAndFocus = (movementId: string) => {
+    correct(movementId);
+    montoRef.current?.focus();
   };
 
+  const correctionHeading = corrigiendo && (
+    <Typography variant="subtitle2">{movementCorrectionTitle(corrigiendo)}</Typography>
+  );
+  const valueAfterField = !corrigiendo && (
+    <TextField
+      label={VALUE_AFTER_LABEL}
+      value={draft.valor}
+      onChange={changeValor}
+      fullWidth
+      helperText={VALUE_AFTER_HELPER}
+      slotProps={{ htmlInput: { inputMode: "decimal" } }}
+    />
+  );
+  const cancelButton = corrigiendo && (
+    <Button fullWidth variant="outlined" onClick={cancelCorrection} sx={tapTargetSx}>Cancelar</Button>
+  );
   const errorAlert = error && <Alert severity="error">{error.message}</Alert>;
+  const list = movimientos.length > 0 && (
+    <MovementList rows={movimientos} deleting={deleting} onCorrect={correctAndFocus} onDelete={askDelete} />
+  );
+  const deleteMessage = pending ? deleteMovementMessage(pending, currency) : "";
 
   return (
     <Box sx={{ display: "grid", gap: 2, pt: 1 }}>
-      <InvestmentAssetSelect value={draft.assetId} options={options} onChange={setAssetId} />
+      <InvestmentAssetSelect value={draft.assetId} options={options} onChange={selectAsset} />
+      {correctionHeading}
       <ToggleButtonGroup exclusive fullWidth aria-label="tipo de movimiento" value={draft.tipo} onChange={changeTipo}>
         {typeButtons}
       </ToggleButtonGroup>
@@ -64,21 +132,27 @@ const MovementForm = ({ assets, assetId, today, onDone }: MovementFormProps) => 
         label={AMOUNT_LABELS[currency]}
         value={draft.monto}
         onChange={changeMonto}
+        inputRef={montoRef}
         fullWidth
         slotProps={{ htmlInput: { inputMode: "decimal" } }}
       />
-      <TextField
-        label={VALUE_AFTER_LABEL}
-        value={draft.valor}
-        onChange={changeValor}
-        fullWidth
-        helperText={VALUE_AFTER_HELPER}
-        slotProps={{ htmlInput: { inputMode: "decimal" } }}
-      />
+      {valueAfterField}
       {errorAlert}
-      <Button fullWidth variant="contained" disabled={!request || isPending} onClick={save} sx={tapTargetSx}>
-        Guardar
-      </Button>
+      <Box sx={{ display: "flex", gap: 1 }}>
+        {cancelButton}
+        <Button fullWidth variant="contained" disabled={!canSave || saving} onClick={save} sx={tapTargetSx}>
+          Guardar
+        </Button>
+      </Box>
+      {list}
+      <ConfirmDialog
+        open={pending !== null}
+        title="Borrar movimiento"
+        message={deleteMessage}
+        confirmLabel="Borrar"
+        onConfirm={confirmDelete}
+        onClose={cancelDelete}
+      />
     </Box>
   );
 };

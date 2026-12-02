@@ -2,7 +2,7 @@ import { keepPreviousData, useMutation, useQueries, useQuery, useQueryClient, ty
 import type {
   AutoCouponDTO, AutoSummaryDTO, BudgetDTO, BudgetInput, BudgetPatch, BudgetSpendingDTO, CardServiceDTO, CashFlowDTO, CategoryRuleDTO, CategoryStat,
   CreditSummaryDTO, FixedServiceCreateDTO, FixedServiceDTO, FixedServiceUpdateDTO, FutureInstallmentStat, FutureInstallmentMonth, MailNoticeDTO, MailSource, MailSourceStatusDTO, MailSyncRunDTO, ImportResultUnionDTO,
-  ImportedFileDTO, InboxRuleResultDTO, InflationRateDTO, InstallmentPurchaseDTO, InvestmentMovementCreateDTO, InvestmentsDTO,
+  ImportedFileDTO, InboxRuleResultDTO, InflationRateDTO, InstallmentPurchaseDTO, InvestmentMovementCreateDTO, InvestmentMovementUpdateDTO, InvestmentsDTO,
   MacroRefreshDTO, MacroSeriesDTO,
   ManualAssetCreateDTO, ManualAssetDTO, ManualAssetUpdateDTO, MerchantStat, MonthlyStat, MonthlyUsdStat, MortgageCouponDTO,
   NetWorthDTO, OficialRateDTO, PayslipDTO, PayslipSummaryDTO, StatementDTO, StatementReviewDTO, StatementReviewKeysDTO,
@@ -363,6 +363,15 @@ export function useAddInvestmentMovement() {
   return useMutation({
     mutationFn: ({ id, body }: { id: string; body: InvestmentMovementCreateDTO }) =>
       apiFetch<ManualAssetDTO>(`/net-worth/assets/${id}/movements`, { method: "POST", body: JSON.stringify(body) }),
+    onSuccess: () => invalidateAssets(qc),
+  });
+}
+
+export function useUpdateInvestmentMovement() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, movementId, body }: { id: string; movementId: string; body: InvestmentMovementUpdateDTO }) =>
+      apiFetch<ManualAssetDTO>(`/net-worth/assets/${id}/movements/${movementId}`, { method: "PATCH", body: JSON.stringify(body) }),
     onSuccess: () => invalidateAssets(qc),
   });
 }

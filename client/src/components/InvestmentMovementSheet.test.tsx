@@ -3,7 +3,7 @@ import { cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ManualAssetDTO } from "@ledgerly/shared";
 import { renderWithProviders } from "../testing/renderWithProviders.js";
-import { BINANCE, BONOS } from "../testing/investmentFixtures.js";
+import { BINANCE, BONOS, shown } from "../testing/investmentFixtures.js";
 import { InvestmentMovementSheet } from "./InvestmentMovementSheet.js";
 
 const TODAY = "2026-12-01";
@@ -27,6 +27,25 @@ const setup = (assets: ManualAssetDTO[], assetId?: string) => {
   renderWithProviders(<InvestmentMovementSheet open assets={assets} assetId={assetId} today={TODAY} onClose={onClose} />);
   return { onClose, sheet: screen.getByRole("dialog", { name: "Anotar aporte" }) };
 };
+
+const RETIRO = { id: "m2", fecha: "2026-11-10", tipo: "retiro" as const, monto: 200000 };
+const CON_RETIRO: ManualAssetDTO = { ...BONOS, movimientos: [...BONOS.movimientos, RETIRO] };
+
+const respondByMethod = (responses: Record<string, [number, unknown]>) => {
+  vi.stubGlobal("fetch", vi.fn(async (_url: string, init?: RequestInit) => {
+    const [status, body] = responses[init?.method ?? "GET"] ?? [200, CON_RETIRO];
+    return new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+  }));
+};
+
+const confirmDelete = async (label: string) => {
+  await userEvent.click(screen.getByRole("button", { name: named(label) }));
+  await userEvent.click(within(screen.getByRole("dialog", { name: "Borrar movimiento" })).getByRole("button", { name: "Borrar" }));
+};
+
+const named = (label: string) => (name: string) => shown(name) === label;
+
+const reopenedSheet = () => screen.findByRole("dialog", { name: "Anotar aporte" });
 
 const postedBody = () => {
   const [url, init] = vi.mocked(fetch).mock.calls[0];
@@ -63,5 +82,164 @@ describe("InvestmentMovementSheet", () => {
     await userEvent.type(within(sheet).getByRole("textbox", { name: "Monto en pesos" }), "1");
     await userEvent.click(within(sheet).getByRole("button", { name: "Guardar" }));
     expect(await within(sheet).findByRole("alert")).toHaveTextContent("La fecha del movimiento no puede ser futura");
+  });
+
+  it("lista los aportes y retiros del más nuevo al más viejo", () => {
+    setup([CON_RETIRO, BINANCE], "a-bonos");
+    const items = within(screen.getByRole("list", { name: "aportes y retiros" })).getAllByRole("listitem");
+    expect(items.map((item) => shown(item.textContent ?? ""))).toEqual([
+      expect.stringContaining("2026-11-10 · Retiro · $ 200.000,00"),
+      expect.stringContaining("2026-06-10 · Aporte · $ 500.000,00"),
+    ]);
+  });
+
+  it("sin inversión elegida no muestra la lista", () => {
+    setup([CON_RETIRO, BINANCE]);
+    expect(screen.queryByRole("list", { name: "aportes y retiros" })).not.toBeInTheDocument();
+  });
+
+  it("corrige un aporte: cambia tipo y monto y manda el PATCH", async () => {
+    reply = { status: 200, body: CON_RETIRO };
+    const { sheet, onClose } = setup([CON_RETIRO, BINANCE], "a-bonos");
+    await userEvent.click(within(sheet).getByRole("button", { name: named("corregir aporte del 2026-06-10 de $ 500.000,00") }));
+    expect(within(sheet).getByText("Corregir aporte del 2026-06-10")).toBeInTheDocument();
+    expect(within(sheet).getByLabelText("Fecha")).toHaveValue("2026-06-10");
+    expect(within(sheet).getByLabelText("Fecha")).toBeEnabled();
+    const monto = within(sheet).getByRole("textbox", { name: "Monto en pesos" });
+    expect(monto).toHaveValue("500.000");
+    expect(monto).toHaveFocus();
+    expect(within(sheet).queryByRole("textbox", { name: "Valor de la inversión después del aporte" })).not.toBeInTheDocument();
+    await userEvent.click(within(within(sheet).getByRole("group", { name: "tipo de movimiento" })).getByRole("button", { name: "Retiro" }));
+    await userEvent.clear(monto);
+    await userEvent.type(monto, "600.000");
+    await userEvent.click(within(sheet).getByRole("button", { name: "Guardar" }));
+    expect(postedBody()).toEqual({
+      url: "/api/net-worth/assets/a-bonos/movements/m1", method: "PATCH", body: { fecha: "2026-06-10", tipo: "retiro", monto: 600000 },
+    });
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+  });
+
+  it("cancelar vuelve a anotar uno nuevo", async () => {
+    const { sheet } = setup([CON_RETIRO, BINANCE], "a-bonos");
+    await userEvent.click(within(sheet).getByRole("button", { name: named("corregir aporte del 2026-06-10 de $ 500.000,00") }));
+    await userEvent.click(within(sheet).getByRole("button", { name: "Cancelar" }));
+    expect(within(sheet).queryByText(/Corregir aporte del/)).not.toBeInTheDocument();
+    expect(within(sheet).getByLabelText("Fecha")).toHaveValue(TODAY);
+    expect(within(sheet).getByRole("textbox", { name: "Monto en pesos" })).toHaveValue("");
+    expect(within(sheet).getByRole("textbox", { name: "Valor de la inversión después del aporte" })).toBeInTheDocument();
+  });
+
+  it("elegir otra inversión sale de la corrección", async () => {
+    const { sheet } = setup([CON_RETIRO, BINANCE], "a-bonos");
+    await userEvent.click(within(sheet).getByRole("button", { name: named("corregir aporte del 2026-06-10 de $ 500.000,00") }));
+    await userEvent.click(within(sheet).getByRole("combobox", { name: "Inversión" }));
+    await userEvent.click(await screen.findByRole("option", { name: "Binance · Cripto · USD" }));
+    expect(within(sheet).queryByText(/Corregir aporte del/)).not.toBeInTheDocument();
+    expect(within(sheet).getByLabelText("Fecha")).toHaveValue(TODAY);
+  });
+
+  it("borra un movimiento después de confirmar y la hoja sigue abierta", async () => {
+    reply = { status: 200, body: CON_RETIRO };
+    const { onClose } = setup([CON_RETIRO, BINANCE], "a-bonos");
+    await userEvent.click(screen.getByRole("button", { name: named("borrar aporte del 2026-06-10 de $ 500.000,00") }));
+    const confirm = screen.getByRole("dialog", { name: "Borrar movimiento" });
+    expect(shown(confirm.textContent ?? "")).toContain("¿Borrar el aporte del 2026-06-10 ($ 500.000,00)?");
+    await userEvent.click(within(confirm).getByRole("button", { name: "Borrar" }));
+    const [url, init] = vi.mocked(fetch).mock.calls[0];
+    expect(String(url)).toBe("/api/net-worth/assets/a-bonos/movements/m1");
+    expect(init?.method).toBe("DELETE");
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it("cancelar la confirmación no borra nada", async () => {
+    setup([CON_RETIRO, BINANCE], "a-bonos");
+    await userEvent.click(screen.getByRole("button", { name: named("borrar retiro del 2026-11-10 de $ 200.000,00") }));
+    await userEvent.click(within(screen.getByRole("dialog", { name: "Borrar movimiento" })).getByRole("button", { name: "Cancelar" }));
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("borrar el que se corrige vuelve a anotar uno nuevo", async () => {
+    reply = { status: 200, body: CON_RETIRO };
+    setup([CON_RETIRO, BINANCE], "a-bonos");
+    await userEvent.click(screen.getByRole("button", { name: named("corregir aporte del 2026-06-10 de $ 500.000,00") }));
+    await confirmDelete("borrar aporte del 2026-06-10 de $ 500.000,00");
+    const sheet = await reopenedSheet();
+    await waitFor(() => expect(within(sheet).queryByText(/Corregir aporte del/)).not.toBeInTheDocument());
+    expect(within(sheet).getByLabelText("Fecha")).toHaveValue(TODAY);
+  });
+
+  it("si el borrado falla sigue la corrección", async () => {
+    reply = { status: 500, body: { error: "Falló el borrado" } };
+    setup([CON_RETIRO, BINANCE], "a-bonos");
+    await userEvent.click(screen.getByRole("button", { name: named("corregir aporte del 2026-06-10 de $ 500.000,00") }));
+    await confirmDelete("borrar aporte del 2026-06-10 de $ 500.000,00");
+    const sheet = await reopenedSheet();
+    expect(await within(sheet).findByText("Falló el borrado")).toBeInTheDocument();
+    expect(within(sheet).getByText("Corregir aporte del 2026-06-10")).toBeInTheDocument();
+  });
+
+  it("el error de un borrado se va al elegir otra inversión", async () => {
+    reply = { status: 500, body: { error: "Falló el borrado" } };
+    setup([CON_RETIRO, BINANCE], "a-bonos");
+    await confirmDelete("borrar retiro del 2026-11-10 de $ 200.000,00");
+    const sheet = await reopenedSheet();
+    expect(await within(sheet).findByText("Falló el borrado")).toBeInTheDocument();
+    await userEvent.click(within(sheet).getByRole("combobox", { name: "Inversión" }));
+    await userEvent.click(await screen.findByRole("option", { name: "Binance · Cripto · USD" }));
+    expect(within(sheet).queryByText("Falló el borrado")).not.toBeInTheDocument();
+  });
+
+  it("muestra el error del último intento y no el de uno anterior", async () => {
+    respondByMethod({ POST: [500, { error: "Falló el alta" }], DELETE: [500, { error: "Falló el borrado" }] });
+    const { sheet } = setup([CON_RETIRO, BINANCE], "a-bonos");
+    await userEvent.type(within(sheet).getByRole("textbox", { name: "Monto en pesos" }), "1");
+    await userEvent.click(within(sheet).getByRole("button", { name: "Guardar" }));
+    expect(await within(sheet).findByText("Falló el alta")).toBeInTheDocument();
+    await confirmDelete("borrar retiro del 2026-11-10 de $ 200.000,00");
+    const reopened = await reopenedSheet();
+    expect(await within(reopened).findByText("Falló el borrado")).toBeInTheDocument();
+    expect(within(reopened).queryByText("Falló el alta")).not.toBeInTheDocument();
+  });
+
+  it("mientras se borra un movimiento no se puede borrar otro", async () => {
+    let finish: (response: Response) => void = () => undefined;
+    vi.stubGlobal("fetch", vi.fn(() => new Promise<Response>((resolve) => { finish = resolve; })));
+    setup([CON_RETIRO, BINANCE], "a-bonos");
+    await confirmDelete("borrar aporte del 2026-06-10 de $ 500.000,00");
+    const sheet = await reopenedSheet();
+    expect(within(sheet).getByRole("button", { name: named("borrar retiro del 2026-11-10 de $ 200.000,00") })).toBeDisabled();
+    finish(new Response(JSON.stringify(CON_RETIRO), { status: 200, headers: { "Content-Type": "application/json" } }));
+    await waitFor(() => expect(within(sheet).getByRole("button", { name: named("borrar retiro del 2026-11-10 de $ 200.000,00") })).toBeEnabled());
+  });
+
+  it("corregir otro movimiento mientras se borra no rehabilita los tachitos", async () => {
+    vi.stubGlobal("fetch", vi.fn(() => new Promise<Response>(() => undefined)));
+    setup([CON_RETIRO, BINANCE], "a-bonos");
+    await confirmDelete("borrar aporte del 2026-06-10 de $ 500.000,00");
+    const sheet = await reopenedSheet();
+    await userEvent.click(within(sheet).getByRole("button", { name: named("corregir retiro del 2026-11-10 de $ 200.000,00") }));
+    expect(within(sheet).getByRole("button", { name: named("borrar retiro del 2026-11-10 de $ 200.000,00") })).toBeDisabled();
+  });
+
+  it("si la corrección falla se ve el error, la corrección sigue y cancelar lo limpia", async () => {
+    respondByMethod({ PATCH: [500, { error: "Falló la corrección" }] });
+    const { sheet, onClose } = setup([CON_RETIRO, BINANCE], "a-bonos");
+    await userEvent.click(within(sheet).getByRole("button", { name: named("corregir aporte del 2026-06-10 de $ 500.000,00") }));
+    await userEvent.click(within(sheet).getByRole("button", { name: "Guardar" }));
+    expect(await within(sheet).findByText("Falló la corrección")).toBeInTheDocument();
+    expect(within(sheet).getByText("Corregir aporte del 2026-06-10")).toBeInTheDocument();
+    expect(onClose).not.toHaveBeenCalled();
+    await userEvent.click(within(sheet).getByRole("button", { name: "Cancelar" }));
+    expect(within(sheet).queryByText("Falló la corrección")).not.toBeInTheDocument();
+  });
+
+  it("dos aportes del mismo día se distinguen por el monto", async () => {
+    const mismoDia: ManualAssetDTO = {
+      ...BONOS, movimientos: [...BONOS.movimientos, { id: "m3", fecha: "2026-06-10", tipo: "aporte", monto: 100000 }],
+    };
+    const { sheet } = setup([mismoDia], "a-bonos");
+    await userEvent.click(within(sheet).getByRole("button", { name: named("corregir aporte del 2026-06-10 de $ 100.000,00") }));
+    expect(within(sheet).getByRole("textbox", { name: "Monto en pesos" })).toHaveValue("100.000");
+    expect(within(sheet).getByRole("button", { name: named("borrar aporte del 2026-06-10 de $ 500.000,00") })).toBeInTheDocument();
   });
 });

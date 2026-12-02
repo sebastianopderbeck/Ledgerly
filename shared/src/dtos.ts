@@ -481,6 +481,12 @@ export const investmentMovementCreateSchema = z.object({
   valor: z.number().nonnegative().optional(),
 }).strict();
 
+export const investmentMovementUpdateSchema = z.object({
+  fecha: isoDateSchema,
+  tipo: investmentMovementTypeSchema,
+  monto: z.number().positive(),
+}).strict();
+
 export const manualAssetDtoSchema = z.object({
   id: z.string(),
   nombre: z.string(),
@@ -791,6 +797,7 @@ export type InvestmentClass = z.infer<typeof investmentClassSchema>;
 export type InvestmentMovementType = z.infer<typeof investmentMovementTypeSchema>;
 export type InvestmentMovementDTO = z.infer<typeof investmentMovementDtoSchema>;
 export type InvestmentMovementCreateDTO = z.infer<typeof investmentMovementCreateSchema>;
+export type InvestmentMovementUpdateDTO = z.infer<typeof investmentMovementUpdateSchema>;
 export type Money = z.infer<typeof moneySchema>;
 export type InvestmentWarning = z.infer<typeof investmentWarningSchema>;
 export type InvestmentBridge = z.infer<typeof investmentBridgeSchema>;
