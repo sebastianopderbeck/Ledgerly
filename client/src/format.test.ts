@@ -60,6 +60,12 @@ describe("formatUsdt", () => {
   it("muestra hasta dos decimales bajo 100", () => {
     expect(formatUsdt(0.57)).toBe("0,57");
   });
+
+  it("escribe los negativos con el signo menos tipográfico", () => {
+    expect(formatUsdt(-2468.4)).toBe("−2.468");
+    expect(formatUsdt(-0.57)).toBe("−0,57");
+    expect(formatUsdt(-0.001)).toBe("0");
+  });
 });
 
 describe("formatSignedUsdt", () => {

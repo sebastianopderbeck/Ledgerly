@@ -50,8 +50,10 @@ export function formatPercentOrDash(value: number | null): string {
 const USDT_BIG_AMOUNT = 100;
 
 export function formatUsdt(value: number): string {
-  const maximumFractionDigits = Math.abs(value) >= USDT_BIG_AMOUNT ? 0 : 2;
-  return new Intl.NumberFormat("es-AR", { maximumFractionDigits }).format(Math.abs(value) === 0 ? 0 : value);
+  const magnitude = Math.abs(value);
+  const maximumFractionDigits = magnitude >= USDT_BIG_AMOUNT ? 0 : 2;
+  const formatted = new Intl.NumberFormat("es-AR", { maximumFractionDigits }).format(magnitude);
+  return value < 0 && formatted !== "0" ? `−${formatted}` : formatted;
 }
 
 export function formatSignedUsdt(value: number): string {
