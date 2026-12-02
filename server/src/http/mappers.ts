@@ -2,7 +2,7 @@ import type {
   AutoCouponDTO, BudgetDTO, CategoryRuleDTO, FixedServiceCadencia, FixedServiceDTO, ImportedFileDTO, InflationRateDTO, InvestmentMovementDTO, ManualAssetDTO, MortgageCouponDTO, PayslipDTO, StatementDTO, TransactionDTO,
 } from "@ledgerly/shared";
 import type {
-  AutoCouponDoc, BudgetDoc, CategoryRuleDoc, FixedServiceDoc, InflationRateDoc, ManualAssetDoc, MortgageCouponDoc, PayslipDoc, StatementDoc, TransactionDoc,
+  AutoCouponDoc, BudgetDoc, CategoryRuleDoc, FixedServiceDoc, InflationRateDoc, ManualAssetDoc, MortgageCouponDoc, PayslipDoc, StatementDoc, TradingImportDoc, TransactionDoc,
 } from "../db/models.js";
 import type { HydratedDocument } from "mongoose";
 
@@ -174,6 +174,18 @@ export function payslipToImportedFileDTO(doc: HydratedDocument<PayslipDoc>): Imp
     uploadedAt: uploadedAtIso(doc),
     documentDate: isoDate(doc.fechaPago),
     description: doc.tipo === "sac" ? `Período ${doc.periodo} · SAC` : `Período ${doc.periodo}`,
+    needsReview: false,
+  };
+}
+
+export function tradingImportToImportedFileDTO(doc: HydratedDocument<TradingImportDoc>): ImportedFileDTO {
+  return {
+    id: doc._id.toString(),
+    kind: "trading",
+    fileName: doc.fileName,
+    uploadedAt: uploadedAtIso(doc),
+    documentDate: doc.hasta,
+    description: `${doc.nuevos} movimientos, ${doc.desde} a ${doc.hasta}`,
     needsReview: false,
   };
 }

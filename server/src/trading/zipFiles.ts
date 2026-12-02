@@ -1,4 +1,5 @@
 import { unzipSync } from "fflate";
+import { IngestionError } from "../ingestion/errors.js";
 
 export type UploadedFile = { name: string; data: Buffer };
 
@@ -17,8 +18,16 @@ const isExportCsv = (path: string): boolean => {
   );
 };
 
+const unzipAll = (data: Buffer): Record<string, Uint8Array> => {
+  try {
+    return unzipSync(new Uint8Array(data));
+  } catch {
+    throw new IngestionError("No pude abrir el zip del export");
+  }
+};
+
 const unzipCsvs = (data: Buffer): UploadedFile[] =>
-  Object.entries(unzipSync(new Uint8Array(data)))
+  Object.entries(unzipAll(data))
     .filter(([path]) => isExportCsv(path))
     .map(([path, content]) => ({ name: baseName(path), data: Buffer.from(content) }));
 

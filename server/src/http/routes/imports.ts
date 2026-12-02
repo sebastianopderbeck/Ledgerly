@@ -4,10 +4,10 @@ import { importedFileKindSchema, type ImportedFileKind } from "@ledgerly/shared"
 import { HttpError, asyncHandler } from "../errors.js";
 import { userIdOf } from "../../auth/requireUser.js";
 import {
-  AutoCouponModel, MortgageCouponModel, PayslipModel, StatementModel, TransactionModel,
+  AutoCouponModel, MortgageCouponModel, PayslipModel, StatementModel, TradingEntryModel, TradingImportModel, TransactionModel,
 } from "../../db/models.js";
 import {
-  autoCouponToImportedFileDTO, mortgageCouponToImportedFileDTO, payslipToImportedFileDTO, statementToImportedFileDTO,
+  autoCouponToImportedFileDTO, mortgageCouponToImportedFileDTO, payslipToImportedFileDTO, statementToImportedFileDTO, tradingImportToImportedFileDTO,
 } from "../mappers.js";
 
 export const importsRouter = Router();
@@ -26,28 +26,36 @@ const deleteStatement = async (userId: Types.ObjectId, id: string): Promise<numb
   return deletedCount;
 };
 
+const deleteTradingImport = async (userId: Types.ObjectId, id: string): Promise<number> => {
+  const { deletedCount } = await TradingImportModel.deleteOne({ _id: id, userId });
+  if (deletedCount > 0) await TradingEntryModel.deleteMany({ userId, importId: id });
+  return deletedCount;
+};
+
 const deleters: Record<ImportedFileKind, (userId: Types.ObjectId, id: string) => Promise<number>> = {
   statement: deleteStatement,
   coupon: async (userId, id) => (await MortgageCouponModel.deleteOne({ _id: id, userId })).deletedCount,
   auto: async (userId, id) => (await AutoCouponModel.deleteOne({ _id: id, userId })).deletedCount,
   payslip: async (userId, id) => (await PayslipModel.deleteOne({ _id: id, userId })).deletedCount,
-  trading: async () => 0,
+  trading: deleteTradingImport,
 };
 
 importsRouter.get("/", asyncHandler(async (req, res) => {
   const userId = userIdOf(req);
-  const [statements, counts, coupons, autoCoupons, payslips] = await Promise.all([
+  const [statements, counts, coupons, autoCoupons, payslips, tradingImports] = await Promise.all([
     StatementModel.find({ userId }),
     countTransactionsByStatement(userId),
     MortgageCouponModel.find({ userId }),
     AutoCouponModel.find({ userId }),
     PayslipModel.find({ userId }),
+    TradingImportModel.find({ userId }),
   ]);
   const files = [
     ...statements.map((doc) => statementToImportedFileDTO(doc, counts.get(doc._id.toString()) ?? 0)),
     ...coupons.map(mortgageCouponToImportedFileDTO),
     ...autoCoupons.map(autoCouponToImportedFileDTO),
     ...payslips.map(payslipToImportedFileDTO),
+    ...tradingImports.map(tradingImportToImportedFileDTO),
   ];
   res.json(files.sort((a, b) => b.uploadedAt.localeCompare(a.uploadedAt)));
 }));

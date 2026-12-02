@@ -4,10 +4,11 @@ import { withDb } from "../../testing/withDb.js";
 import { TEST_AUTH_CONFIG, withAuthedApi } from "../../testing/auth.js";
 import { createApp } from "../app.js";
 import {
-  AutoCouponModel, MortgageCouponModel, PayslipModel, StatementModel, TransactionModel,
+  AutoCouponModel, MortgageCouponModel, PayslipModel, StatementModel, TradingEntryModel, TradingImportModel, TransactionModel,
 } from "../../db/models.js";
 import { RAW_COUPONS } from "../../testing/couponFixtures.js";
 import { RAW_AUTO_COUPONS } from "../../testing/autoCouponFixtures.js";
+import { baseScenarioFiles, exportZip } from "../../testing/tradingFixtures.js";
 import { ownedBy } from "../../testing/ownedBy.js";
 
 withDb();
@@ -151,5 +152,42 @@ describe("DELETE /api/imports/:kind/:id", () => {
     const res = await auth.api.delete(`/api/imports/coupon/${ids.payslip._id}`);
     expect(res.status).toBe(404);
     expect(await PayslipModel.countDocuments({ userId: auth.userId })).toBe(1);
+  });
+});
+
+describe("archivos de trading", () => {
+  const importTrading = async () => {
+    await auth.api.post("/api/import").attach("file", exportZip(baseScenarioFiles()), "export.zip");
+  };
+
+  it("lista la importación con su descripción", async () => {
+    await importTrading();
+    const res = await auth.api.get("/api/imports");
+    const trading = res.body.find((f: { kind: string }) => f.kind === "trading");
+    expect(trading).toMatchObject({
+      fileName: "export.zip",
+      documentDate: "2026-06-11",
+      description: "22 movimientos, 2026-02-01 a 2026-06-11",
+      needsReview: false,
+    });
+  });
+
+  it("borra la importación y sus movimientos", async () => {
+    await importTrading();
+    const [doc] = await TradingImportModel.find({ userId: auth.userId });
+    const res = await auth.api.delete(`/api/imports/trading/${doc._id}`);
+    expect(res.status).toBe(204);
+    expect(await TradingImportModel.countDocuments({ userId: auth.userId })).toBe(0);
+    expect(await TradingEntryModel.countDocuments({ userId: auth.userId, importId: doc._id })).toBe(0);
+  });
+
+  it("no la ve ni la borra otro usuario", async () => {
+    await importTrading();
+    const [doc] = await TradingImportModel.find({ userId: auth.userId });
+    await TradingImportModel.collection.updateOne({ _id: doc._id }, { $set: { userId: new Types.ObjectId() } });
+    const listed = (await auth.api.get("/api/imports")).body.map(({ kind }: { kind: string }) => kind);
+    expect(listed).not.toContain("trading");
+    expect((await auth.api.delete(`/api/imports/trading/${doc._id}`)).status).toBe(404);
+    expect(await TradingImportModel.collection.countDocuments({ _id: doc._id })).toBe(1);
   });
 });
