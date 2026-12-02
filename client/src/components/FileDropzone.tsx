@@ -1,4 +1,4 @@
-import { useRef, useState, type DragEvent } from "react";
+import { useRef, useState, type ChangeEvent, type DragEvent } from "react";
 import { Box, Button, Typography } from "@mui/material";
 import UploadFileIcon from "@mui/icons-material/UploadFile";
 import { checkImportSelection, IMPORT_PICKER_TYPES } from "../importSelection.js";
@@ -23,6 +23,12 @@ export const FileDropzone = ({ onFiles, disabled = false }: FileDropzoneProps) =
     e.preventDefault();
     setDragging(false);
     handleFiles(Array.from(e.dataTransfer.files));
+  };
+
+  const handlePick = (e: ChangeEvent<HTMLInputElement>) => {
+    const picked = Array.from(e.target.files ?? []);
+    e.target.value = "";
+    handleFiles(picked);
   };
 
   const errorText = error ? <Typography color="error" variant="body2" sx={{ mt: 2 }}>{error}</Typography> : null;
@@ -56,7 +62,7 @@ export const FileDropzone = ({ onFiles, disabled = false }: FileDropzoneProps) =
         accept={IMPORT_PICKER_TYPES.join(",")}
         multiple
         hidden
-        onChange={(e) => handleFiles(Array.from(e.target.files ?? []))}
+        onChange={handlePick}
       />
     </Box>
   );

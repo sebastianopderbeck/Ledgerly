@@ -40,6 +40,15 @@ describe("FileDropzone", () => {
     expect(screen.queryByText(UPLOAD_TOO_LARGE)).not.toBeInTheDocument();
   });
 
+  it("vuelve a aceptar el mismo archivo elegido dos veces seguidas", async () => {
+    const onFiles = vi.fn();
+    renderWithProviders(<FileDropzone onFiles={onFiles} />);
+    const file = pdf();
+    await userEvent.upload(fileInput(), file);
+    await userEvent.upload(fileInput(), file);
+    expect(onFiles).toHaveBeenCalledTimes(2);
+  });
+
   it("acepta un PDF soltado", () => {
     const onFiles = vi.fn();
     renderWithProviders(<FileDropzone onFiles={onFiles} />);
