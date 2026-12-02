@@ -150,11 +150,11 @@ describe("movementRows", () => {
     expect(movementRows([CON_RETIRO, BINANCE], "a-bonos").map(legible)).toEqual([
       {
         ...RETIRO, label: "2026-11-10 · Retiro · $ 200.000,00",
-        correctLabel: "corregir retiro del 2026-11-10", deleteLabel: "borrar retiro del 2026-11-10",
+        correctLabel: "corregir retiro del 2026-11-10 de $ 200.000,00", deleteLabel: "borrar retiro del 2026-11-10 de $ 200.000,00",
       },
       {
         ...APORTE, label: "2026-06-10 · Aporte · $ 500.000,00",
-        correctLabel: "corregir aporte del 2026-06-10", deleteLabel: "borrar aporte del 2026-06-10",
+        correctLabel: "corregir aporte del 2026-06-10 de $ 500.000,00", deleteLabel: "borrar aporte del 2026-06-10 de $ 500.000,00",
       },
     ]);
     expect(movementRows([CON_RETIRO], "")).toEqual([]);

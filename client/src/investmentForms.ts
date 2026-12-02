@@ -166,12 +166,13 @@ export const movementRows = (assets: ManualAssetDTO[], assetId: string): Movemen
   if (!asset) return [];
   return movementsNewestFirst(asset).map((movimiento) => {
     const { fecha, tipo, monto } = movimiento;
-    const nombre = movementTypeName(tipo);
+    const importe = formatMoney(monto, asset.moneda);
+    const detalle = `${movementTypeName(tipo)} del ${fecha} de ${importe}`;
     return {
       ...movimiento,
-      label: `${fecha} · ${MOVEMENT_TYPE_LABELS[tipo]} · ${formatMoney(monto, asset.moneda)}`,
-      correctLabel: `corregir ${nombre} del ${fecha}`,
-      deleteLabel: `borrar ${nombre} del ${fecha}`,
+      label: `${fecha} · ${MOVEMENT_TYPE_LABELS[tipo]} · ${importe}`,
+      correctLabel: `corregir ${detalle}`,
+      deleteLabel: `borrar ${detalle}`,
     };
   });
 };
