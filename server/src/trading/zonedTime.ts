@@ -42,6 +42,8 @@ export const wallTimeToUtc = (wall: string, timeZone: string): Date => {
   if (!match) return new Date(Number.NaN);
   const [year, month, day, hour, minute, second] = match.slice(1).map(Number);
   const naive = Date.UTC(year, month - 1, day, hour, minute, second);
+  const rolledOver = new Date(naive).toISOString().slice(0, 19).replace("T", " ") !== wall;
+  if (rolledOver) return new Date(Number.NaN);
   const firstGuess = naive - offsetMs(new Date(naive), timeZone);
   return new Date(naive - offsetMs(new Date(firstGuess), timeZone));
 };

@@ -1,4 +1,5 @@
 import type { TradingAccount } from "@ledgerly/shared";
+import { strToU8, zipSync } from "fflate";
 import { EXPORT_FILE_NAMES } from "../trading/exportFile.js";
 
 const BOM = "﻿";
@@ -203,3 +204,8 @@ export const baseScenarioFiles = (): Record<string, string> => ({
   [EXPORT_FILE_NAMES.perp_coin]: headerOnlyCsv("perp_coin"),
   [EXPORT_FILE_NAMES.wealth]: headerOnlyCsv("wealth"),
 });
+
+export const exportZip = (files: Record<string, string>, folder = "Transaction_History_x"): Buffer => {
+  const entries = Object.fromEntries(Object.entries(files).map(([name, text]) => [`${folder}/${name}`, strToU8(text)]));
+  return Buffer.from(zipSync(entries));
+};

@@ -70,4 +70,16 @@ describe("parseExportFile", () => {
       new IngestionError("El export trae una zona horaria que no conozco: Marte/Base"),
     );
   });
+
+  it.each([
+    ["una hora inválida", "2026-13-45 99:00:00", "5", "5"],
+    ["un monto que no es número", "2026-03-01 10:00:00", "abc", "5"],
+    ["un saldo que no es número", "2026-03-01 10:00:00", "5", "xyz"],
+  ])("rechaza una fila con %s", (_caso, time, amount, saldo) => {
+    const text = fundCsv([{ time, type: "Deposit", amount: 1, saldo: 1 }])
+      .replace(`,1,1,USDT,${time}`, `,${amount},${saldo},USDT,${time}`);
+    expect(() => parseExportFile("Fund_Account.csv", text)).toThrowError(
+      new IngestionError("El export tiene una fila que no puedo leer en Fund_Account.csv"),
+    );
+  });
 });

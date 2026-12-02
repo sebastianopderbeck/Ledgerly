@@ -56,16 +56,24 @@ export const parseExportFile = (nombre: string, text: string): ParsedExportFile 
   };
   const cell = (row: string[], index: number): string => (index < 0 ? "" : (row[index] ?? ""));
 
+  const unreadable = () => new IngestionError(`El export tiene una fila que no puedo leer en ${nombre}`);
+
   const filas = dataRows.map((row, posicion): ParsedRow => {
-    const saldo = cell(row, at.saldo);
+    const saldoText = cell(row, at.saldo);
     const simbolo = cell(row, at.simbolo);
     const uid = cell(row, at.uid);
+    const fecha = wallTimeToUtc(cell(row, timeIndex), timeZone);
+    const monto = Number(cell(row, at.monto));
+    const saldo = saldoText === "" ? null : Number(saldoText);
+    if (Number.isNaN(fecha.getTime()) || !Number.isFinite(monto) || (saldo !== null && !Number.isFinite(saldo))) {
+      throw unreadable();
+    }
     return {
-      fecha: wallTimeToUtc(cell(row, timeIndex), timeZone),
+      fecha,
       tipo: cell(row, at.tipo),
       detalle: cell(row, at.detalle),
-      monto: Number(cell(row, at.monto)),
-      saldo: saldo === "" ? null : Number(saldo),
+      monto,
+      saldo,
       activo: cell(row, at.activo),
       simbolo: simbolo === "" ? null : simbolo,
       uid: uid === "" ? null : uid,

@@ -217,10 +217,11 @@ describe("modelos nuevos", () => {
 });
 
 describe("colecciones por usuario", () => {
-  it("son exactamente las 15 del diseño", () => {
+  it("son exactamente las 17 del diseño", () => {
     expect([...USER_SCOPED_MODEL_NAMES].sort()).toEqual([
       "AutoCoupon", "Budget", "CardService", "CategoryRule", "FixedService", "HiddenSubscription", "MailAttachment", "MailSyncRun",
-      "ManualAsset", "ManualSubscription", "MortgageCoupon", "Payslip", "Statement", "SubscriptionCadence", "Transaction",
+      "ManualAsset", "ManualSubscription", "MortgageCoupon", "Payslip", "Statement", "SubscriptionCadence",
+      "TradingEntry", "TradingImport", "Transaction",
     ]);
   });
 

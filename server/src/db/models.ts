@@ -282,6 +282,40 @@ const mailAttachmentSchema = new Schema({
 });
 mailAttachmentSchema.index({ userId: 1, source: 1, messageId: 1, partId: 1 }, { unique: true });
 
+const TRADING_ACCOUNTS = ["fund", "wealth", "spot", "perp_usdt", "standard", "perp_coin"];
+const TRADING_CATEGORIES = ["deposito", "retiro", "trade", "comision", "funding", "regalo", "interno", "desconocido"];
+
+const tradingImportSchema = new Schema(
+  {
+    userId: userIdPath,
+    uid: { type: String, default: null },
+    fileName: { type: String, required: true },
+    desde: { type: String, required: true },
+    hasta: { type: String, required: true },
+    nuevos: { type: Number, required: true },
+    repetidos: { type: Number, required: true },
+    ignorados: { type: Number, required: true },
+  },
+  { timestamps: { createdAt: "uploadedAt", updatedAt: false } },
+);
+
+const tradingEntrySchema = new Schema({
+  userId: userIdPath,
+  importId: { type: Schema.Types.ObjectId, ref: "TradingImport", required: true, index: true },
+  cuenta: { type: String, required: true, enum: TRADING_ACCOUNTS },
+  fecha: { type: Date, required: true },
+  orden: { type: Number, required: true },
+  tipo: { type: String, required: true },
+  detalle: { type: String, default: "" },
+  monto: { type: Number, required: true },
+  saldo: { type: Number, default: null },
+  activo: { type: String, required: true },
+  simbolo: { type: String, default: null },
+  categoria: { type: String, required: true, enum: TRADING_CATEGORIES },
+  fingerprint: { type: String, required: true },
+});
+tradingEntrySchema.index({ userId: 1, fingerprint: 1 }, { unique: true });
+
 statementSchema.index({ userId: 1, sourceHash: 1 }, { unique: true });
 hiddenSubscriptionSchema.index({ userId: 1, key: 1 }, { unique: true });
 manualSubscriptionSchema.index({ userId: 1, key: 1 }, { unique: true });
@@ -292,7 +326,7 @@ budgetSchema.index({ userId: 1, category: 1 }, { unique: true });
 [
   statementSchema, transactionSchema, categoryRuleSchema, mortgageCouponSchema, autoCouponSchema, payslipSchema,
   hiddenSubscriptionSchema, manualSubscriptionSchema, subscriptionCadenceSchema, manualAssetSchema, fixedServiceSchema,
-  budgetSchema, mailSyncRunSchema, mailAttachmentSchema,
+  budgetSchema, mailSyncRunSchema, mailAttachmentSchema, tradingImportSchema, tradingEntrySchema,
 ].forEach((schema) => schema.plugin(userScoped));
 
 export type UserDoc = InferSchemaType<typeof userSchema>;
@@ -313,6 +347,8 @@ export type CardServiceDoc = InferSchemaType<typeof cardServiceSchema>;
 export type BudgetDoc = InferSchemaType<typeof budgetSchema>;
 export type MailSyncRunDoc = InferSchemaType<typeof mailSyncRunSchema>;
 export type MailAttachmentDoc = InferSchemaType<typeof mailAttachmentSchema>;
+export type TradingImportDoc = InferSchemaType<typeof tradingImportSchema>;
+export type TradingEntryDoc = InferSchemaType<typeof tradingEntrySchema>;
 
 export const UserModel: Model<UserDoc> = mongoose.models.User ?? mongoose.model("User", userSchema);
 export const StatementModel: Model<StatementDoc> =
@@ -350,8 +386,13 @@ export const MailSyncRunModel: Model<MailSyncRunDoc> =
   mongoose.models.MailSyncRun ?? mongoose.model("MailSyncRun", mailSyncRunSchema);
 export const MailAttachmentModel: Model<MailAttachmentDoc> =
   mongoose.models.MailAttachment ?? mongoose.model("MailAttachment", mailAttachmentSchema);
+export const TradingImportModel: Model<TradingImportDoc> =
+  mongoose.models.TradingImport ?? mongoose.model("TradingImport", tradingImportSchema);
+export const TradingEntryModel: Model<TradingEntryDoc> =
+  mongoose.models.TradingEntry ?? mongoose.model("TradingEntry", tradingEntrySchema);
 
 export const USER_SCOPED_MODEL_NAMES = [
   "Statement", "Transaction", "CategoryRule", "MortgageCoupon", "AutoCoupon", "Payslip", "HiddenSubscription",
   "ManualSubscription", "SubscriptionCadence", "ManualAsset", "FixedService", "CardService", "Budget", "MailSyncRun", "MailAttachment",
+  "TradingImport", "TradingEntry",
 ] as const;
