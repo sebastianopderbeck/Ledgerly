@@ -5,7 +5,7 @@ import { TRADING } from "./testing/tradingFixtures.js";
 import {
   TRADE_STATES, TRADING_COPY_NOTE, TRADING_EMPTY_TEXT, TRADING_FOOTNOTE, TRADING_INTRO, TRADING_RECENT_COUNT,
   showAllTradesLabel, tradeTitle, tradingBars, tradingInsight, tradingNoRowsText, tradingSubtitle, tradingVerdict,
-  unknownRowsNote, visibleTrades, winRateSub, tradingKpis, amountTone, tradingBarsRange, splitTickLabel,
+  unknownRowsNote, visibleTrades, winRateSub, tradingKpis, amountTone, tradingBarsRange, splitTickLabel, tradingBarLabel, tradingBarsDomain,
 } from "./trading.js";
 
 const YEAR_2026 = { kind: "years" as const, years: ["2026"] };
@@ -260,5 +260,40 @@ describe("splitTickLabel", () => {
 
   it("deja en una línea las palabras sueltas", () => {
     expect(splitTickLabel("Comisiones")).toEqual(["Comisiones"]);
+  });
+});
+
+describe("tradingBarLabel", () => {
+  const label = (paso: string) => {
+    const bar = tradingBars(TRADING).find((item) => item.paso === paso);
+    if (!bar) throw new Error(paso);
+    return tradingBarLabel(bar);
+  };
+
+  it("pone arriba el valor de las barras que suben", () => {
+    expect(label("Copy trading (sin detalle)")).toEqual({ texto: "+200", valor: 200, lado: "arriba" });
+    expect(label("1 trade ganado")).toEqual({ texto: "+50", valor: 250, lado: "arriba" });
+  });
+
+  it("pone abajo el valor de las barras que bajan", () => {
+    expect(label("1 trade perdido")).toEqual({ texto: "−20", valor: 230, lado: "abajo" });
+  });
+
+  it("usa el punto más bajo de la barra que cruza el cero", () => {
+    expect(label("1 trade liquidado")).toEqual({ texto: "−300", valor: -70, lado: "abajo" });
+  });
+
+  it("pone el total negativo debajo y el positivo arriba", () => {
+    expect(label("Resultado")).toEqual({ texto: "−65", valor: -65, lado: "abajo" });
+    const ganando = tradingBars({ ...TRADING, resultado: 40 }).at(-1);
+    expect(ganando && tradingBarLabel(ganando)).toEqual({ texto: "+40", valor: 40, lado: "arriba" });
+  });
+});
+
+describe("tradingBarsDomain", () => {
+  it("agrega aire arriba y abajo", () => {
+    const { min, max } = tradingBarsDomain(tradingBars(TRADING));
+    expect(min).toBeLessThan(-75);
+    expect(max).toBeGreaterThan(250);
   });
 });
