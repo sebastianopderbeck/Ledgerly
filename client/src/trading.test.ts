@@ -5,7 +5,7 @@ import { TRADING } from "./testing/tradingFixtures.js";
 import {
   TRADE_STATES, TRADING_COPY_NOTE, TRADING_EMPTY_TEXT, TRADING_FOOTNOTE, TRADING_INTRO, TRADING_RECENT_COUNT,
   showAllTradesLabel, tradeTitle, tradingBars, tradingInsight, tradingNoRowsText, tradingSubtitle, tradingVerdict,
-  unknownRowsNote, visibleTrades, winRateSub,
+  unknownRowsNote, visibleTrades, winRateSub, tradingKpis, amountTone,
 } from "./trading.js";
 
 const YEAR_2026 = { kind: "years" as const, years: ["2026"] };
@@ -198,5 +198,31 @@ describe("textos", () => {
       "Montos en USDT. El copy trading se calcula como lo que falta para cerrar la cuenta: si todavía tenés plata en el copy, el resultado real es mejor. \"Queda\" es el saldo de las cuentas del export, sin posiciones abiertas.",
     );
     expect(unknownRowsNote(3)).toBe("Hay 3 movimientos que no reconozco; su monto quedó dentro del copy trading.");
+  });
+});
+
+describe("tradingKpis", () => {
+  it("arma los cuatro indicadores", () => {
+    const kpis = tradingKpis(TRADING);
+    expect(kpis.map(({ key }) => key)).toEqual(["trades", "ganados", "ganancia", "perdida"]);
+    expect(kpis[0].format(kpis[0].value)).toBe("3");
+    expect(kpis[1].format(kpis[1].value)).toBe("1 de 3");
+    expect(kpis[1].sub).toBe(winRateSub(1, 3));
+    expect(kpis[2].format(kpis[2].value)).toBe("+50");
+    expect(kpis[3].format(kpis[3].value)).toBe("−160");
+  });
+
+  it("muestra un guion donde no hay promedio", () => {
+    const kpis = tradingKpis(withTrades({ perdidaPromedio: null }));
+    expect(kpis[3].format(kpis[3].value)).toBe("—");
+    expect(kpis[3].sub).toBeUndefined();
+  });
+});
+
+describe("amountTone", () => {
+  it("colorea según el signo", () => {
+    expect(amountTone(10)).toBe("success.main");
+    expect(amountTone(-10)).toBe("error.main");
+    expect(amountTone(0.001)).toBe("text.primary");
   });
 });

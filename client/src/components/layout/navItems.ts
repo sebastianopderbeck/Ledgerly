@@ -1,4 +1,5 @@
 import type { SvgIconComponent } from "@mui/icons-material";
+import CandlestickChartOutlinedIcon from "@mui/icons-material/CandlestickChartOutlined";
 import SpaceDashboardOutlinedIcon from "@mui/icons-material/SpaceDashboardOutlined";
 import AccountBalanceOutlinedIcon from "@mui/icons-material/AccountBalanceOutlined";
 import DirectionsCarOutlinedIcon from "@mui/icons-material/DirectionsCarOutlined";
@@ -72,6 +73,7 @@ export const NAV_SECTIONS: NavSection[] = [
     tabs: [
       { to: "/patrimonio", label: "Patrimonio", icon: AccountBalanceWalletOutlinedIcon },
       { to: "/inversiones", label: "Inversiones", icon: ShowChartOutlinedIcon },
+      { to: "/trading", label: "Trading", icon: CandlestickChartOutlinedIcon },
       { to: "/contexto", label: "Contexto", icon: InsightsOutlinedIcon },
     ],
   },

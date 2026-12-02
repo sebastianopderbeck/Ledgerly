@@ -138,3 +138,52 @@ export const tradingNoRowsText = (selection: YearSelection): string =>
 
 export const unknownRowsNote = (count: number): string =>
   `Hay ${count} movimientos que no reconozco; su monto quedó dentro del copy trading.`;
+
+export type TradingKpiKey = "trades" | "ganados" | "ganancia" | "perdida";
+
+export interface TradingKpi {
+  key: TradingKpiKey;
+  label: string;
+  value: number;
+  format: (value: number) => string;
+  sub: string | undefined;
+  color: "primary" | "success" | "error";
+}
+
+const DASH = "—";
+const showDash = (): string => DASH;
+const wholeNumber = (value: number): string => String(Math.round(value));
+
+const averageKpi = (key: TradingKpiKey, label: string, average: number | null, color: TradingKpi["color"]): TradingKpi => ({
+  key,
+  label,
+  value: average ?? 0,
+  format: average === null ? showDash : formatSignedUsdt,
+  sub: average === null ? undefined : "USDT por trade",
+  color,
+});
+
+export const tradingKpis = ({ trades }: TradingDTO): TradingKpi[] => [
+  { key: "trades", label: "Trades", value: trades.total, format: wholeNumber, sub: undefined, color: "primary" },
+  {
+    key: "ganados",
+    label: "Ganados",
+    value: trades.ganados,
+    format: (value) => `${wholeNumber(value)} de ${trades.total}`,
+    sub: winRateSub(trades.ganados, trades.total),
+    color: "success",
+  },
+  averageKpi("ganancia", "Ganancia promedio", trades.gananciaPromedio, "success"),
+  averageKpi("perdida", "Pérdida promedio", trades.perdidaPromedio, "error"),
+];
+
+export const BY_COIN_COLUMNS = ["Moneda", "Trades", "Ganados", "Resultado trades", "Comisiones + funding", "Total"];
+export const TRADES_COLUMNS = ["Fecha", "Operación", "Estado", "Resultado"];
+export const BRIDGE_CHART_TITLE = "De dónde salió el resultado";
+export const BY_COIN_TITLE = "Por moneda";
+export const TRADES_TITLE = "Trades";
+
+export const amountTone = (value: number): "success.main" | "error.main" | "text.primary" => {
+  if (isZero(value)) return "text.primary";
+  return value > 0 ? "success.main" : "error.main";
+};

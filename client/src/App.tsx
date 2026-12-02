@@ -23,6 +23,7 @@ import { SubscriptionsPage } from "./pages/SubscriptionsPage.js";
 import { FixedServicesPage } from "./pages/FixedServicesPage.js";
 import { NetWorthPage } from "./pages/NetWorthPage.js";
 import { InvestmentsPage } from "./pages/InvestmentsPage.js";
+import { TradingPage } from "./pages/TradingPage.js";
 import { VencimientosPage } from "./pages/VencimientosPage.js";
 
 const queryClient = createAppQueryClient();
@@ -40,6 +41,7 @@ const AnimatedRoutes = () => {
         <Route path="/sueldo" element={<PageTransition><PayslipsPage /></PageTransition>} />
         <Route path="/patrimonio" element={<PageTransition><NetWorthPage /></PageTransition>} />
         <Route path="/inversiones" element={<PageTransition><InvestmentsPage /></PageTransition>} />
+        <Route path="/trading" element={<PageTransition><TradingPage /></PageTransition>} />
         <Route path="/vencimientos" element={<PageTransition><VencimientosPage /></PageTransition>} />
         <Route path="/contexto" element={<PageTransition><MacroPage /></PageTransition>} />
         <Route path="/flujo" element={<PageTransition><CashFlowPage /></PageTransition>} />
