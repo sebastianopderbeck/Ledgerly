@@ -141,21 +141,25 @@ describe("tradingInsight", () => {
   });
 
   it("cuenta los ganados cuando son varios", () => {
-    const dto = withTrades({
-      total: 16, ganados: 9, gananciaPromedio: 1200 / 9,
-      peor: { id: "peor", fecha: "2026-03-05", moneda: "ETH", lado: "short", estado: "liquidado", resultado: -3000 },
-    });
+    const dto: TradingDTO = {
+      ...withTrades({
+        total: 16, ganados: 9,
+        peor: { id: "peor", fecha: "2026-03-05", moneda: "ETH", lado: "short", estado: "liquidado", resultado: -3000 },
+      }),
+      componentes: { ...TRADING.componentes, ganados: 1200 },
+    };
     expect(tradingInsight(dto)).toBe(
       "Ganaste 9 de 16 trades, pero el peor (ETH, 05/03, −3.000) borró 2,5 veces lo que sumaron los 9 ganados.",
     );
   });
 
   it("no avisa si el peor perdió menos que lo ganado", () => {
-    expect(tradingInsight(withTrades({ gananciaPromedio: 500, ganados: 1 }))).toBeNull();
+    const dto: TradingDTO = { ...TRADING, componentes: { ...TRADING.componentes, ganados: 500 } };
+    expect(tradingInsight(dto)).toBeNull();
   });
 
   it("no avisa sin ganados", () => {
-    expect(tradingInsight(withTrades({ ganados: 0, gananciaPromedio: null }))).toBeNull();
+    expect(tradingInsight(withTrades({ ganados: 0 }))).toBeNull();
   });
 
   it("no avisa sin peor trade", () => {

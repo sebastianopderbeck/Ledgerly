@@ -117,10 +117,10 @@ export const tradeTitle = ({ moneda, lado }: TradeDTO): string => (lado === null
 const oneDecimal = (value: number): string =>
   new Intl.NumberFormat("es-AR", { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(value);
 
-export function tradingInsight({ trades }: TradingDTO): string | null {
-  const { peor, ganados, gananciaPromedio, total } = trades;
-  if (peor === null || ganados === 0 || gananciaPromedio === null) return null;
-  const sumado = gananciaPromedio * ganados;
+export function tradingInsight({ trades, componentes }: TradingDTO): string | null {
+  const { peor, ganados, total } = trades;
+  if (peor === null || ganados === 0) return null;
+  const sumado = componentes.ganados;
   const perdido = Math.abs(peor.resultado);
   if (sumado <= 0 || perdido <= sumado) return null;
   const detalle = `${peor.moneda}, ${formatDayMonth(peor.fecha)}, ${formatSignedUsdt(peor.resultado)}`;
