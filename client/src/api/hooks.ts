@@ -44,9 +44,9 @@ export function useStatementDetail(id: string | null) {
 export function useImportFile() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ file, replace }: { file: File; replace?: boolean }) => {
+    mutationFn: ({ files, replace }: { files: File[]; replace?: boolean }) => {
       const form = new FormData();
-      form.append("file", file);
+      files.forEach((file) => form.append("file", file));
       return apiFetch<ImportResultUnionDTO>(`/import${replace ? "?replace=true" : ""}`, { method: "POST", body: form });
     },
     onSuccess: () => qc.invalidateQueries(),

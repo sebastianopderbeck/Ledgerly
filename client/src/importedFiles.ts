@@ -65,8 +65,15 @@ export const importedFilesSummary = ({ kinds, year, onlyNeedsReview }: ImportedF
     .filter((part): part is string => Boolean(part))
     .join(SUMMARY_SEPARATOR);
 
+const DELETE_CASCADE: Record<ImportedFileKind, string> = {
+  statement: " También se borran sus movimientos.",
+  coupon: "",
+  auto: "",
+  payslip: "",
+  trading: " También se borran los movimientos que trajo.",
+};
+
 export const importedFileDeleteMessage = (file: ImportedFileDTO | null): string => {
   if (!file) return "";
-  const cascade = file.kind === "statement" ? " También se borran sus movimientos." : "";
-  return `¿Borrar ${file.fileName}?${cascade} Esta acción no se puede deshacer.`;
+  return `¿Borrar ${file.fileName}?${DELETE_CASCADE[file.kind]} Esta acción no se puede deshacer.`;
 };

@@ -76,6 +76,12 @@ describe("importedFileDeleteMessage", () => {
     expect(importedFileDeleteMessage(files[1])).toBe("¿Borrar cupon-1.pdf? Esta acción no se puede deshacer.");
   });
 
+  it("avisa que borrar un export de trading también borra los movimientos que trajo", () => {
+    expect(importedFileDeleteMessage(file({ kind: "trading", fileName: "export.zip" }))).toBe(
+      "¿Borrar export.zip? También se borran los movimientos que trajo. Esta acción no se puede deshacer.",
+    );
+  });
+
   it("sin archivo pendiente no hay mensaje", () => {
     expect(importedFileDeleteMessage(null)).toBe("");
   });

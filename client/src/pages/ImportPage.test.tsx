@@ -211,6 +211,37 @@ describe("ImportPage", () => {
     await waitFor(() => expect(screen.getByText(/recibo de 2026-05/i)).toBeInTheDocument());
   });
 
+  const tradingResult = (status: "imported" | "duplicate") => ({
+    kind: "trading", status, nuevos: status === "imported" ? 21 : 0, repetidos: status === "imported" ? 0 : 21,
+    ignorados: 0, cuentas: [], desde: "2026-03-01", hasta: "2026-06-12",
+  });
+
+  it("muestra el resultado de un export de trading con el link a Trading y manda todos los archivos", async () => {
+    let sent: FormDataEntryValue[] = [];
+    mockFetch((url, init) => {
+      if (url.includes("/import") && init?.method === "POST") {
+        sent = (init.body as FormData).getAll("file");
+        return tradingResult("imported");
+      }
+      return [];
+    });
+    renderWithProviders(<ImportPage />);
+    const input = document.querySelector('input[type="file"]') as HTMLInputElement;
+    await userEvent.upload(input, ["a.csv", "b.csv"].map((name) => new File(["x"], name, { type: "text/csv" })));
+    await waitFor(() => expect(screen.getByText("Trading: 21 movimientos nuevos (0 ya estaban)")).toBeInTheDocument());
+    expect(sent).toHaveLength(2);
+    expect(screen.getByRole("link", { name: "Ver Trading" })).toHaveAttribute("href", "/trading");
+  });
+
+  it("un export de trading repetido avisa que ya estaba y no ofrece «Reemplazar»", async () => {
+    mockFetch((url, init) => (url.includes("/import") && init?.method === "POST" ? tradingResult("duplicate") : []));
+    renderWithProviders(<ImportPage />);
+    const input = document.querySelector('input[type="file"]') as HTMLInputElement;
+    await userEvent.upload(input, new File(["x"], "export.zip", { type: "application/zip" }));
+    await waitFor(() => expect(screen.getByText("Ese export de trading ya estaba importado")).toBeInTheDocument());
+    expect(screen.queryByRole("button", { name: /reemplazar/i })).not.toBeInTheDocument();
+  });
+
   it("muestra el resultado de un cupón de auto", async () => {
     mockFetch((url, init) => {
       if (url.includes("/import") && init?.method === "POST") {
