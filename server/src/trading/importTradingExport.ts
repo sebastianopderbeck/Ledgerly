@@ -114,8 +114,8 @@ export const importTradingExport = async ({
   const fresh = rows.filter((row) => !existing.has(row.fingerprint));
 
   const times = rows.map((row) => row.fecha.getTime());
-  const desde = argentinaDate(new Date(Math.min(...times)));
-  const hasta = argentinaDate(new Date(Math.max(...times)));
+  const desde = argentinaDate(new Date(times.reduce((min, time) => Math.min(min, time))));
+  const hasta = argentinaDate(new Date(times.reduce((max, time) => Math.max(max, time))));
   const repetidos = rows.length - fresh.length;
   const ignorados = rows.filter((row) => row.activo !== COUNTED_ASSET).length;
 

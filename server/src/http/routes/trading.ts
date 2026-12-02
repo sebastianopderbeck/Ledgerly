@@ -34,7 +34,7 @@ tradingRouter.get("/", asyncHandler(async (req, res) => {
     return;
   }
   const hasta = earliest(hastaParam ?? hoy, hoy);
-  const firstDate = argentinaDate(new Date(Math.min(...usdt.map(({ fecha }) => fecha.getTime()))));
+  const firstDate = argentinaDate(new Date(usdt.reduce((min, { fecha }) => Math.min(min, fecha.getTime()), Infinity)));
   const desde = desdeParam ?? earliest(firstDate, hasta);
   res.json(buildTradingSummary(entries, { desde, hasta }));
 }));
