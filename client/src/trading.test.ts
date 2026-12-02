@@ -5,7 +5,7 @@ import { TRADING } from "./testing/tradingFixtures.js";
 import {
   TRADE_STATES, TRADING_COPY_NOTE, TRADING_EMPTY_TEXT, TRADING_FOOTNOTE, TRADING_INTRO, TRADING_RECENT_COUNT,
   showAllTradesLabel, tradeTitle, tradingBars, tradingInsight, tradingNoRowsText, tradingSubtitle, tradingVerdict,
-  unknownRowsNote, tradingFootnote, visibleTrades, winRateSub, tradingKpis, amountTone, tradingBarsRange, splitTickLabel, tradingBarLabel, tradingBarsDomain,
+  unknownRowsNote, tradingFootnote, visibleTrades, winRateSub, tradingKpis, amountTone, tradingBarsRange, splitTickLabel, tradingBarLabel, tradingBarsDomain, tradingShortStepLabel, barGoesDown, type TradingBar,
 } from "./trading.js";
 
 const YEAR_2026 = { kind: "years" as const, years: ["2026"] };
@@ -302,6 +302,38 @@ describe("tradingBarLabel", () => {
     expect(label("Resultado")).toEqual({ texto: "−65", valor: -65, lado: "abajo" });
     const ganando = tradingBars({ ...TRADING, resultado: 40 }).at(-1);
     expect(ganando && tradingBarLabel(ganando)).toEqual({ texto: "+40", valor: 40, lado: "arriba" });
+  });
+});
+
+describe("copy negativo", () => {
+  const negativeCopy = (): TradingBar => {
+    const bar = tradingBars({ ...TRADING, componentes: { ...TRADING.componentes, copy: -120 } })[0];
+    if (bar.tipo !== "copy") throw new Error("sin copy");
+    return bar;
+  };
+
+  it("baja y pone su valor debajo de la barra", () => {
+    expect(barGoesDown(negativeCopy())).toBe(true);
+    expect(tradingBarLabel(negativeCopy())).toEqual({ texto: "−120", valor: -120, lado: "abajo" });
+  });
+
+  it("sube con el copy positivo", () => {
+    expect(barGoesDown({ tipo: "copy", valor: 200 })).toBe(false);
+  });
+});
+
+describe("tradingBarLabel compacto", () => {
+  it("abrevia los miles del valor", () => {
+    const bar: TradingBar = { paso: "Resultado", valor: -5281, base: 0, positivo: 0, negativo: -5281, tipo: "total" };
+    expect(tradingBarLabel(bar, true)).toEqual({ texto: "−5,3k", valor: -5281, lado: "abajo" });
+  });
+});
+
+describe("tradingShortStepLabel", () => {
+  it("da una palabra por paso del puente", () => {
+    const labels = tradingBars(TRADING).map(({ paso }) => tradingShortStepLabel(paso));
+    expect(labels).toEqual(["Copy", "Ganados", "Perdidos", "Liquidados", "Comisiones", "Funding", "Regalos", "Resultado"]);
+    expect(tradingShortStepLabel("9 trades ganados")).toBe("Ganados");
   });
 });
 

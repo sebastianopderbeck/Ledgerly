@@ -61,3 +61,11 @@ export function formatSignedUsdt(value: number): string {
   if (formatted === "0") return formatted;
   return `${value > 0 ? "+" : "−"}${formatted}`;
 }
+
+const USDT_COMPACT_THRESHOLD = 1000;
+
+export function formatSignedUsdtCompact(value: number): string {
+  if (Math.abs(value) < USDT_COMPACT_THRESHOLD) return formatSignedUsdt(value);
+  const thousands = new Intl.NumberFormat("es-AR", { maximumFractionDigits: 1 }).format(Math.abs(value) / USDT_COMPACT_THRESHOLD);
+  return `${value > 0 ? "+" : "−"}${thousands}k`;
+}

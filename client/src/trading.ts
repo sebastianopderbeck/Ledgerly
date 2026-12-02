@@ -1,6 +1,6 @@
 import type { TradeDTO, TradeState, TradingDTO } from "@ledgerly/shared";
 import { yearsLabel, type YearSelection } from "./filters/globalFilters.js";
-import { formatPercent, formatSignedUsdt, formatUsdt } from "./format.js";
+import { formatPercent, formatSignedUsdt, formatSignedUsdtCompact, formatUsdt } from "./format.js";
 import { formatDayMonth } from "./isoDate.js";
 
 export interface TradingVerdict {
@@ -213,17 +213,36 @@ export function splitTickLabel(label: string): string[] {
   return [label.slice(0, cut), label.slice(cut + 1)];
 }
 
+const SHORT_STEP_LABELS: [RegExp, string][] = [
+  [/^Copy/, "Copy"],
+  [/ganado/, "Ganados"],
+  [/perdido/, "Perdidos"],
+  [/liquidado/, "Liquidados"],
+  [/^Comisiones/, "Comisiones"],
+  [/^Funding/, "Funding"],
+  [/^Regalos/, "Regalos"],
+  [/^Resultado/, "Resultado"],
+];
+
+export const tradingShortStepLabel = (paso: string): string =>
+  SHORT_STEP_LABELS.find(([pattern]) => pattern.test(paso))?.[1] ?? paso;
+
 export interface TradingBarLabel {
   texto: string;
   valor: number;
   lado: "arriba" | "abajo";
 }
 
-export function tradingBarLabel({ base, positivo, negativo, valor, tipo }: TradingBar): TradingBarLabel {
+export const barGoesDown = ({ tipo, valor }: Pick<TradingBar, "tipo" | "valor">): boolean =>
+  tipo === "resta" || (tipo !== "suma" && valor < 0);
+
+export function tradingBarLabel(bar: TradingBar, compact = false): TradingBarLabel {
+  const { base, positivo, negativo, valor } = bar;
   const edges = [base, base + positivo, base + negativo];
-  const goesDown = tipo === "resta" || (tipo === "total" && valor < 0);
-  if (goesDown) return { texto: formatSignedUsdt(valor), valor: Math.min(...edges), lado: "abajo" };
-  return { texto: formatSignedUsdt(valor), valor: Math.max(...edges), lado: "arriba" };
+  const goesDown = barGoesDown(bar);
+  const texto = compact ? formatSignedUsdtCompact(valor) : formatSignedUsdt(valor);
+  if (goesDown) return { texto, valor: Math.min(...edges), lado: "abajo" };
+  return { texto, valor: Math.max(...edges), lado: "arriba" };
 }
 
 const DOMAIN_HEADROOM = 0.12;

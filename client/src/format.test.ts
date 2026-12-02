@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { formatLocalDate, formatMoney, formatMoneyOrDash, formatPercentOrDash, formatSignedPercent, formatSignedUsdt, formatUsdt, formatUva } from "./format.js";
+import { formatLocalDate, formatMoney, formatMoneyOrDash, formatPercentOrDash, formatSignedPercent, formatSignedUsdt, formatSignedUsdtCompact, formatUsdt, formatUva } from "./format.js";
 
 describe("formatSignedPercent", () => {
   it("antepone + a las subas, redondeando a un decimal", () => {
@@ -79,5 +79,19 @@ describe("formatSignedUsdt", () => {
 
   it("no lleva signo en cero", () => {
     expect(formatSignedUsdt(0)).toBe("0");
+  });
+});
+
+describe("formatSignedUsdtCompact", () => {
+  it("abrevia en miles desde 1000 con una coma decimal", () => {
+    expect(formatSignedUsdtCompact(3812)).toBe("+3,8k");
+    expect(formatSignedUsdtCompact(-5281)).toBe("−5,3k");
+    expect(formatSignedUsdtCompact(12000)).toBe("+12k");
+  });
+
+  it("usa el formato normal bajo 1000", () => {
+    expect(formatSignedUsdtCompact(950)).toBe("+950");
+    expect(formatSignedUsdtCompact(-20.5)).toBe("−20,5");
+    expect(formatSignedUsdtCompact(0)).toBe("0");
   });
 });
