@@ -185,7 +185,7 @@ export function tradingImportToImportedFileDTO(doc: HydratedDocument<TradingImpo
     fileName: doc.fileName,
     uploadedAt: uploadedAtIso(doc),
     documentDate: doc.hasta,
-    description: `${doc.nuevos} movimientos, ${doc.desde} a ${doc.hasta}`,
+    description: `${movementsLabel(doc.nuevos)}, ${doc.desde} a ${doc.hasta}`,
     needsReview: false,
   };
 }

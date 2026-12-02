@@ -172,6 +172,16 @@ describe("archivos de trading", () => {
     });
   });
 
+  it("describe una importación de un solo movimiento en singular", async () => {
+    await TradingImportModel.create({
+      userId: auth.userId, uid: null, fileName: "export.zip", desde: "2026-02-01", hasta: "2026-02-01",
+      nuevos: 1, repetidos: 0, ignorados: 0,
+    });
+    const res = await auth.api.get("/api/imports");
+    const trading = res.body.find((f: { kind: string }) => f.kind === "trading");
+    expect(trading.description).toBe("1 movimiento, 2026-02-01 a 2026-02-01");
+  });
+
   it("borra la importación y sus movimientos", async () => {
     await importTrading();
     const [doc] = await TradingImportModel.find({ userId: auth.userId });

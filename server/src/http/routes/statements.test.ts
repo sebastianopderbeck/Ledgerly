@@ -52,6 +52,14 @@ describe("POST /api/statements", () => {
     expect(res.body.status).toBe("duplicate");
   });
 
+  it("más de un archivo → 400 con el límite en singular", async () => {
+    const res = await auth.api.post("/api/statements")
+      .attach("file", Buffer.from("pdf"), "a.pdf")
+      .attach("file", Buffer.from("pdf"), "b.pdf");
+    expect(res.status).toBe(400);
+    expect(res.body.error).toBe("Subí un solo archivo");
+  });
+
   it("error de parseo → 422", async () => {
     mocked.mockRejectedValueOnce(new NoTextError());
     const res = await auth.api.post("/api/statements").attach("file", Buffer.from("x"), "x.pdf");

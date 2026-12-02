@@ -5,9 +5,12 @@ import { HttpError } from "./errors.js";
 
 const FIRST_REJECTED_SIZE = MAX_UPLOAD_BYTES + 1;
 
+const fileCountMessage = (maxFiles: number): string =>
+  maxFiles === 1 ? "Subí un solo archivo" : `Subí hasta ${maxFiles} archivos`;
+
 const multerHttpError = (err: MulterError, maxFiles: number): HttpError => {
   if (err.code === "LIMIT_FILE_SIZE") return new HttpError(413, UPLOAD_TOO_LARGE);
-  if (err.code === "LIMIT_FILE_COUNT") return new HttpError(400, `Subí hasta ${maxFiles} archivos`);
+  if (err.code === "LIMIT_FILE_COUNT") return new HttpError(400, fileCountMessage(maxFiles));
   return new HttpError(400, "Subida inválida");
 };
 
