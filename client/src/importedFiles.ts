@@ -19,6 +19,7 @@ export const IMPORTED_FILE_KIND_LABELS: Record<ImportedFileKind, string> = {
   coupon: "Crédito",
   auto: "Auto",
   payslip: "Sueldo",
+  trading: "Trading",
 };
 
 export const isImportedFileKind = (value: string): value is ImportedFileKind =>

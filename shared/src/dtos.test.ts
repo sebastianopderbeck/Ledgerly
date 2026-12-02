@@ -1,5 +1,8 @@
 import { describe, it, expect } from "vitest";
-import { mortgageCouponDtoSchema, creditSummaryDtoSchema, importResultUnionSchema, inflationRateDtoSchema } from "./dtos.js";
+import {
+  mortgageCouponDtoSchema, creditSummaryDtoSchema, importResultUnionSchema, inflationRateDtoSchema,
+  importedFileKindSchema, tradingDtoSchema,
+} from "./dtos.js";
 
 describe("mortgageCouponDtoSchema", () => {
   it("valida un cupón", () => {
@@ -599,5 +602,46 @@ describe("cardServiceInputSchema", () => {
   it("pide solo el movimiento", () => {
     expect(cardServiceInputSchema.parse({ transactionId: "abc" })).toEqual({ transactionId: "abc" });
     expect(cardServiceInputSchema.safeParse({ transactionId: "abc", key: "GASCO" }).success).toBe(false);
+  });
+});
+
+describe("contratos de Trading", () => {
+  const peor = { id: "t3", fecha: "2026-06-09", moneda: "SOL", lado: "long", estado: "liquidado", resultado: -300 };
+  const dto = {
+    desde: "2026-01-01", hasta: "2026-12-31", anios: ["2026"], movimientos: 19,
+    inicio: 0, pusiste: 1500, sacaste: 1435, queda: 0, resultado: -65,
+    componentes: { copy: 200, ganados: 50, perdidos: -20, liquidaciones: -300, comisiones: -4, funding: -1, regalos: 10 },
+    trades: {
+      total: 3, ganados: 1, perdidos: 1, liquidados: 1, gananciaPromedio: 50, perdidaPromedio: -160, peor,
+      lista: [peor],
+    },
+    porMoneda: [{ moneda: "SOL", trades: 1, ganados: 0, resultadoTrades: -300, costos: 0, total: -300 }],
+    avisos: { desconocidos: 0 },
+  };
+
+  it("acepta el resumen del escenario base", () => {
+    expect(tradingDtoSchema.parse(dto)).toEqual(dto);
+  });
+
+  it("acepta un período sin trades", () => {
+    const vacio = { ...dto, trades: { ...dto.trades, total: 0, gananciaPromedio: null, perdidaPromedio: null, peor: null, lista: [] } };
+    expect(tradingDtoSchema.safeParse(vacio).success).toBe(true);
+  });
+
+  it("rechaza un estado de trade desconocido", () => {
+    const invalido = { ...dto, trades: { ...dto.trades, peor: { ...peor, estado: "empatado" } } };
+    expect(tradingDtoSchema.safeParse(invalido).success).toBe(false);
+  });
+
+  it("acepta el resultado de importar trading", () => {
+    const result = {
+      kind: "trading", status: "imported", nuevos: 25, repetidos: 0, ignorados: 2,
+      cuentas: ["fund", "perp_usdt"], desde: "2026-02-01", hasta: "2026-06-12",
+    };
+    expect(importResultUnionSchema.parse(result)).toEqual(result);
+  });
+
+  it("suma trading a los tipos de archivo importado", () => {
+    expect(importedFileKindSchema.options).toEqual(["statement", "coupon", "auto", "payslip", "trading"]);
   });
 });

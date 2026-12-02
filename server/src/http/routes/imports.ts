@@ -31,6 +31,7 @@ const deleters: Record<ImportedFileKind, (userId: Types.ObjectId, id: string) =>
   coupon: async (userId, id) => (await MortgageCouponModel.deleteOne({ _id: id, userId })).deletedCount,
   auto: async (userId, id) => (await AutoCouponModel.deleteOne({ _id: id, userId })).deletedCount,
   payslip: async (userId, id) => (await PayslipModel.deleteOne({ _id: id, userId })).deletedCount,
+  trading: async () => 0,
 };
 
 importsRouter.get("/", asyncHandler(async (req, res) => {

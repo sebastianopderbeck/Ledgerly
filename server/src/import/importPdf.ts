@@ -100,6 +100,9 @@ const importers: Record<ImportedFileKind, KindImporter> = {
   coupon: importMortgageCouponPdf,
   auto: importAutoCouponPdf,
   payslip: importPayslipPdf,
+  trading: async () => {
+    throw new UnsupportedFormatError();
+  },
 };
 
 export async function importPdf({ userId, data, fileName, replace = false }: ImportPdfInput): Promise<ImportPdfOutcome> {

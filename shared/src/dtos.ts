@@ -285,14 +285,88 @@ export const payslipImportResultSchema = z.object({
   payslip: payslipDtoSchema,
 });
 
+const isCalendarDate = (value: string): boolean => {
+  const time = Date.parse(`${value}T00:00:00Z`);
+  return Number.isFinite(time) && new Date(time).toISOString().slice(0, 10) === value;
+};
+
+export const isoDateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(isCalendarDate, "Fecha inválida");
+
+export const tradingAccountSchema = z.enum(["fund", "wealth", "spot", "perp_usdt", "standard", "perp_coin"]);
+
+export const tradeStateSchema = z.enum(["ganado", "perdido", "liquidado"]);
+
+export const tradeDtoSchema = z.object({
+  id: z.string(),
+  fecha: isoDateSchema,
+  moneda: z.string(),
+  lado: z.enum(["long", "short"]).nullable(),
+  estado: tradeStateSchema,
+  resultado: z.number(),
+});
+
+export const tradingCoinDtoSchema = z.object({
+  moneda: z.string(),
+  trades: z.number().int(),
+  ganados: z.number().int(),
+  resultadoTrades: z.number(),
+  costos: z.number(),
+  total: z.number(),
+});
+
+export const tradingDtoSchema = z.object({
+  desde: isoDateSchema,
+  hasta: isoDateSchema,
+  anios: z.array(z.string()),
+  movimientos: z.number().int(),
+  inicio: z.number(),
+  pusiste: z.number(),
+  sacaste: z.number(),
+  queda: z.number(),
+  resultado: z.number(),
+  componentes: z.object({
+    copy: z.number(),
+    ganados: z.number(),
+    perdidos: z.number(),
+    liquidaciones: z.number(),
+    comisiones: z.number(),
+    funding: z.number(),
+    regalos: z.number(),
+  }),
+  trades: z.object({
+    total: z.number().int(),
+    ganados: z.number().int(),
+    perdidos: z.number().int(),
+    liquidados: z.number().int(),
+    gananciaPromedio: z.number().nullable(),
+    perdidaPromedio: z.number().nullable(),
+    peor: tradeDtoSchema.nullable(),
+    lista: z.array(tradeDtoSchema),
+  }),
+  porMoneda: z.array(tradingCoinDtoSchema),
+  avisos: z.object({ desconocidos: z.number().int() }),
+});
+
+export const tradingImportResultSchema = z.object({
+  kind: z.literal("trading"),
+  status: z.enum(["imported", "duplicate"]),
+  nuevos: z.number().int(),
+  repetidos: z.number().int(),
+  ignorados: z.number().int(),
+  cuentas: z.array(tradingAccountSchema),
+  desde: isoDateSchema,
+  hasta: isoDateSchema,
+});
+
 export const importResultUnionSchema = z.discriminatedUnion("kind", [
   couponImportResultSchema,
   statementImportResultSchema,
   autoImportResultSchema,
   payslipImportResultSchema,
+  tradingImportResultSchema,
 ]);
 
-export const importedFileKindSchema = z.enum(["statement", "coupon", "auto", "payslip"]);
+export const importedFileKindSchema = z.enum(["statement", "coupon", "auto", "payslip", "trading"]);
 
 export const importedFileDtoSchema = z.object({
   id: z.string(),
@@ -436,13 +510,6 @@ export const installmentPurchaseDtoSchema = z.object({
   installmentTotal: z.number().int().positive(),
   installments: z.array(installmentScheduleEntrySchema),
 });
-
-const isCalendarDate = (value: string): boolean => {
-  const time = Date.parse(`${value}T00:00:00Z`);
-  return Number.isFinite(time) && new Date(time).toISOString().slice(0, 10) === value;
-};
-
-export const isoDateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(isCalendarDate, "Fecha inválida");
 
 export const manualAssetTypeSchema = z.enum(["cuenta", "ahorro", "plazo_fijo", "inversion", "inmueble", "otro"]);
 
@@ -752,6 +819,12 @@ export type SummaryStat = z.infer<typeof summaryStatSchema>;
 export type MortgageCouponDTO = z.infer<typeof mortgageCouponDtoSchema>;
 export type CreditSummaryDTO = z.infer<typeof creditSummaryDtoSchema>;
 export type ImportResultUnionDTO = z.infer<typeof importResultUnionSchema>;
+export type TradingAccount = z.infer<typeof tradingAccountSchema>;
+export type TradeState = z.infer<typeof tradeStateSchema>;
+export type TradeDTO = z.infer<typeof tradeDtoSchema>;
+export type TradingCoinDTO = z.infer<typeof tradingCoinDtoSchema>;
+export type TradingDTO = z.infer<typeof tradingDtoSchema>;
+export type TradingImportResultDTO = z.infer<typeof tradingImportResultSchema>;
 export type ImportedFileKind = z.infer<typeof importedFileKindSchema>;
 export type ImportedFileDTO = z.infer<typeof importedFileDtoSchema>;
 export type AutoConceptDTO = z.infer<typeof autoConceptSchema>;
