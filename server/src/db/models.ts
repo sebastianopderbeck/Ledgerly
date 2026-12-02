@@ -282,8 +282,8 @@ const mailAttachmentSchema = new Schema({
 });
 mailAttachmentSchema.index({ userId: 1, source: 1, messageId: 1, partId: 1 }, { unique: true });
 
-const TRADING_ACCOUNTS = ["fund", "wealth", "spot", "perp_usdt", "standard", "perp_coin"];
-const TRADING_CATEGORIES = ["deposito", "retiro", "trade", "comision", "funding", "regalo", "interno", "desconocido"];
+const TRADING_ACCOUNTS = ["fund", "wealth", "spot", "perp_usdt", "standard", "perp_coin"] as const;
+const TRADING_CATEGORIES = ["deposito", "retiro", "trade", "comision", "funding", "regalo", "interno", "desconocido"] as const;
 
 const tradingImportSchema = new Schema(
   {

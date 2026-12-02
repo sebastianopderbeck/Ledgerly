@@ -2,10 +2,11 @@ import { Router } from "express";
 import { isValidObjectId, type Types } from "mongoose";
 import { userIdOf } from "../../auth/requireUser.js";
 import {
-  investmentMovementCreateSchema, investmentMovementUpdateSchema, isoDateSchema, manualAssetCreateSchema, manualAssetUpdateSchema, type AssetValuationDTO, type Currency,
+  investmentMovementCreateSchema, investmentMovementUpdateSchema, manualAssetCreateSchema, manualAssetUpdateSchema, type AssetValuationDTO, type Currency,
   type InvestmentClass, type ManualAssetType,
 } from "@ledgerly/shared";
 import { HttpError, asyncHandler } from "../errors.js";
+import { earliest, periodParam } from "../period.js";
 import {
   AutoCouponModel, MacroSeriesModel, ManualAssetModel, MortgageCouponModel, StatementModel, TransactionModel,
 } from "../../db/models.js";
@@ -33,7 +34,6 @@ const CLASS_REQUIRED = "Elegí la clase de la inversión";
 const CLASS_ONLY_INVESTMENT = "Solo las inversiones llevan clase";
 const HAS_MOVEMENTS = "Tiene aportes o retiros anotados: borralos antes de cambiar el tipo";
 const INVESTMENT: ManualAssetType = "inversion";
-const INVALID_PERIOD = "Período inválido";
 const NO_MEP = "No hay cotización del dólar MEP. Actualizá los datos con el botón de la barra superior.";
 
 const todayIso = (): string => new Date().toISOString().slice(0, 10);
@@ -215,15 +215,6 @@ netWorthRouter.delete("/assets/:id/movements/:movementId", asyncHandler(async (r
   await doc.save();
   res.json(toManualAssetDTO(doc));
 }));
-
-const periodParam = (value: unknown): string | undefined => {
-  if (value === undefined) return undefined;
-  const parsed = isoDateSchema.safeParse(value);
-  if (!parsed.success) throw new HttpError(400, INVALID_PERIOD);
-  return parsed.data;
-};
-
-const earliest = (a: string, b: string): string => (a < b ? a : b);
 
 netWorthRouter.get("/investments", asyncHandler(async (req, res) => {
   const hoy = todayIso();
