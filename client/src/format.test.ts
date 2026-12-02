@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { formatLocalDate, formatMoney, formatMoneyOrDash, formatPercentOrDash, formatSignedPercent, formatUva } from "./format.js";
+import { formatLocalDate, formatMoney, formatMoneyOrDash, formatPercentOrDash, formatSignedPercent, formatSignedUsdt, formatUsdt, formatUva } from "./format.js";
 
 describe("formatSignedPercent", () => {
   it("antepone + a las subas, redondeando a un decimal", () => {
@@ -49,5 +49,29 @@ describe("formatPercentOrDash", () => {
 
   it("devuelve un guion si no hay valor", () => {
     expect(formatPercentOrDash(null)).toBe("—");
+  });
+});
+
+describe("formatUsdt", () => {
+  it("no muestra decimales desde 100", () => {
+    expect(formatUsdt(2468.4)).toBe("2.468");
+  });
+
+  it("muestra hasta dos decimales bajo 100", () => {
+    expect(formatUsdt(0.57)).toBe("0,57");
+  });
+});
+
+describe("formatSignedUsdt", () => {
+  it("usa el signo menos tipográfico en las bajas", () => {
+    expect(formatSignedUsdt(-5281.6)).toBe("−5.282");
+  });
+
+  it("antepone + a las subas", () => {
+    expect(formatSignedUsdt(95)).toBe("+95");
+  });
+
+  it("no lleva signo en cero", () => {
+    expect(formatSignedUsdt(0)).toBe("0");
   });
 });

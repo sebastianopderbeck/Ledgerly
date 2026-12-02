@@ -46,3 +46,16 @@ export function formatMoneyOrDash(amount: number | null, currency: "ARS" | "USD"
 export function formatPercentOrDash(value: number | null): string {
   return value === null ? "—" : formatPercent(value);
 }
+
+const USDT_BIG_AMOUNT = 100;
+
+export function formatUsdt(value: number): string {
+  const maximumFractionDigits = Math.abs(value) >= USDT_BIG_AMOUNT ? 0 : 2;
+  return new Intl.NumberFormat("es-AR", { maximumFractionDigits }).format(Math.abs(value) === 0 ? 0 : value);
+}
+
+export function formatSignedUsdt(value: number): string {
+  const formatted = formatUsdt(Math.abs(value));
+  if (formatted === "0") return formatted;
+  return `${value > 0 ? "+" : "−"}${formatted}`;
+}
