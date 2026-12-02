@@ -12,9 +12,7 @@ import { TradingInsight } from "../components/TradingInsight.js";
 import { TradingKpiCards } from "../components/TradingKpiCards.js";
 import { TradingTradesList } from "../components/TradingTradesList.js";
 import { TradingVerdictCard } from "../components/TradingVerdictCard.js";
-import {
-  BRIDGE_CHART_TITLE, TRADING_EMPTY_TEXT, TRADING_FOOTNOTE, TRADING_INTRO, tradingBars, tradingNoRowsText, unknownRowsNote,
-} from "../trading.js";
+import { BRIDGE_CHART_TITLE, TRADING_EMPTY_TEXT, TRADING_INTRO, tradingNoRowsText } from "../trading.js";
 import { useTradingPage } from "./useTradingPage.js";
 
 const FIELDS: FilterField[] = ["year"];
@@ -22,7 +20,7 @@ const FIELDS: FilterField[] = ["year"];
 const chartSx: SxProps<Theme> = { mb: 3 };
 
 export const TradingPage = () => {
-  const { data, isLoading, error, selection, yearOptions, expanded, toggleExpanded } = useTradingPage();
+  const { data, isLoading, error, selection, yearOptions, bars, domain, footnote, expanded, toggleExpanded } = useTradingPage();
   const intro = <Typography variant="body2" color="text.secondary" sx={{ mb: 3 }}>{TRADING_INTRO}</Typography>;
   const filters = <FiltersBar fields={FIELDS} yearOptions={yearOptions} />;
 
@@ -55,8 +53,6 @@ export const TradingPage = () => {
     );
   }
 
-  const unknownNote = data.avisos.desconocidos > 0 ? ` ${unknownRowsNote(data.avisos.desconocidos)}` : "";
-
   return (
     <>
       {intro}
@@ -65,14 +61,14 @@ export const TradingPage = () => {
       <TradingKpiCards data={data} />
       <MotionBox variants={staggerContainer} initial="hidden" animate="visible" sx={chartSx}>
         <ChartCard title={BRIDGE_CHART_TITLE}>
-          <TradingBridgeChart bars={tradingBars(data)} />
+          <TradingBridgeChart bars={bars} domain={domain} />
         </ChartCard>
       </MotionBox>
       <TradingInsight data={data} />
       <TradingByCoin coins={data.porMoneda} />
       <TradingTradesList trades={data.trades.lista} expanded={expanded} onToggleExpanded={toggleExpanded} />
       <Typography variant="caption" color="text.secondary" sx={{ display: "block", mt: 2 }}>
-        {`${TRADING_FOOTNOTE}${unknownNote}`}
+        {footnote}
       </Typography>
     </>
   );
