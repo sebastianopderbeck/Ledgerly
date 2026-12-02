@@ -6,7 +6,7 @@ import type {
   MacroRefreshDTO, MacroSeriesDTO,
   ManualAssetCreateDTO, ManualAssetDTO, ManualAssetUpdateDTO, MerchantStat, MonthlyStat, MonthlyUsdStat, MortgageCouponDTO,
   NetWorthDTO, OficialRateDTO, PayslipDTO, PayslipSummaryDTO, StatementDTO, StatementReviewDTO, StatementReviewKeysDTO,
-  SubscriptionCadenceInput, SubscriptionsReportDTO, SummaryStat, TransactionDTO, UncategorizedInboxDTO,
+  SubscriptionCadenceInput, SubscriptionsReportDTO, SummaryStat, TradingDTO, TransactionDTO, UncategorizedInboxDTO,
 } from "@ledgerly/shared";
 import { applyReviewedDelta } from "../statementReview.js";
 import type { InvestmentPeriod } from "../investments.js";
@@ -44,9 +44,9 @@ export function useStatementDetail(id: string | null) {
 export function useImportFile() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ file, replace }: { file: File; replace?: boolean }) => {
+    mutationFn: ({ files, replace }: { files: File[]; replace?: boolean }) => {
       const form = new FormData();
-      form.append("file", file);
+      files.forEach((file) => form.append("file", file));
       return apiFetch<ImportResultUnionDTO>(`/import${replace ? "?replace=true" : ""}`, { method: "POST", body: form });
     },
     onSuccess: () => qc.invalidateQueries(),
@@ -355,6 +355,13 @@ export function useInvestments({ desde, hasta }: InvestmentPeriod) {
   return useQuery({
     queryKey: ["investments", desde ?? "all", hasta],
     queryFn: async () => (await apiFetch<InvestmentsDTO | undefined>(`/net-worth/investments${qs({ desde, hasta })}`)) ?? null,
+  });
+}
+
+export function useTrading({ desde, hasta }: InvestmentPeriod) {
+  return useQuery({
+    queryKey: ["trading", desde ?? "all", hasta],
+    queryFn: async () => (await apiFetch<TradingDTO | undefined>(`/trading${qs({ desde, hasta })}`)) ?? null,
   });
 }
 

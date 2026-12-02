@@ -1,43 +1,34 @@
-import { useRef, useState, type DragEvent } from "react";
+import { useRef, useState, type ChangeEvent, type DragEvent } from "react";
 import { Box, Button, Typography } from "@mui/material";
-import { MAX_UPLOAD_BYTES, UPLOAD_TOO_LARGE } from "@ledgerly/shared";
 import UploadFileIcon from "@mui/icons-material/UploadFile";
+import { checkImportSelection, IMPORT_PICKER_TYPES } from "../importSelection.js";
 import { useIsMobile } from "../useIsMobile.js";
 
-interface FileDropzoneProps { onFile: (file: File) => void; disabled?: boolean; }
+interface FileDropzoneProps { onFiles: (files: File[]) => void; disabled?: boolean; }
 
-const PICKER_TYPES = ["application/pdf", "image/png", "image/jpeg"];
-const ACCEPTED_TYPES = [...PICKER_TYPES, "image/heic"];
-const ACCEPTED_EXTENSIONS = /\.(pdf|png|jpe?g|heic)$/i;
-const UNSUPPORTED_FILE = "Sólo se aceptan PDF o imágenes (PNG, JPG, HEIC)";
-
-const isAccepted = (file: File): boolean =>
-  ACCEPTED_TYPES.includes(file.type) || ACCEPTED_EXTENSIONS.test(file.name);
-
-export const FileDropzone = ({ onFile, disabled = false }: FileDropzoneProps) => {
+export const FileDropzone = ({ onFiles, disabled = false }: FileDropzoneProps) => {
   const isMobile = useIsMobile();
   const inputRef = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const handleFile = (file: File) => {
-    if (!isAccepted(file)) {
-      setError(UNSUPPORTED_FILE);
-      return;
-    }
-    if (file.size > MAX_UPLOAD_BYTES) {
-      setError(UPLOAD_TOO_LARGE);
-      return;
-    }
-    setError(null);
-    onFile(file);
+  const handleFiles = (files: File[]) => {
+    if (files.length === 0) return;
+    const problem = checkImportSelection(files);
+    setError(problem);
+    if (!problem) onFiles(files);
   };
 
   const handleDrop = (e: DragEvent<HTMLDivElement>) => {
     e.preventDefault();
     setDragging(false);
-    const file = e.dataTransfer.files[0];
-    if (file) handleFile(file);
+    handleFiles(Array.from(e.dataTransfer.files));
+  };
+
+  const handlePick = (e: ChangeEvent<HTMLInputElement>) => {
+    const picked = Array.from(e.target.files ?? []);
+    e.target.value = "";
+    handleFiles(picked);
   };
 
   const errorText = error ? <Typography color="error" variant="body2" sx={{ mt: 2 }}>{error}</Typography> : null;
@@ -54,7 +45,7 @@ export const FileDropzone = ({ onFile, disabled = false }: FileDropzoneProps) =>
       }}
     >
       <UploadFileIcon fontSize="large" color="action" />
-      {!isMobile && <Typography sx={{ my: 1 }}>Arrastrá el PDF o la captura del crédito</Typography>}
+      {!isMobile && <Typography sx={{ my: 1 }}>Arrastrá el PDF, la captura del crédito o el export del exchange</Typography>}
       <Button
         variant="contained"
         disabled={disabled}
@@ -68,9 +59,10 @@ export const FileDropzone = ({ onFile, disabled = false }: FileDropzoneProps) =>
       <input
         ref={inputRef}
         type="file"
-        accept={PICKER_TYPES.join(",")}
+        accept={IMPORT_PICKER_TYPES.join(",")}
+        multiple
         hidden
-        onChange={(e) => { const f = e.target.files?.[0]; if (f) handleFile(f); }}
+        onChange={handlePick}
       />
     </Box>
   );

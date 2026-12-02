@@ -9,6 +9,7 @@ import { extractPdfText } from "../../pdf/extract.js";
 vi.mock("../../ocr/recognizeImage.js", () => ({ recognizeImage: vi.fn() }));
 import { recognizeImage } from "../../ocr/recognizeImage.js";
 import { MortgageCouponModel } from "../../db/models.js";
+import { baseScenarioFiles, exportZip } from "../../testing/tradingFixtures.js";
 import { createApp } from "../app.js";
 import { MAX_UPLOAD_BYTES, UPLOAD_TOO_LARGE } from "@ledgerly/shared";
 
@@ -26,7 +27,7 @@ const imageObservations = read("../../parsers/__fixtures__/icbc-mortgage-image.s
   .trim()
   .split("\n")
   .map((text, index) => ({ text, x: 0.04, y: 0.1 * (index + 1), height: 0.03 }));
-const UNSUPPORTED_FILE = "Sólo se aceptan PDF o imágenes (PNG, JPG, HEIC)";
+const UNSUPPORTED_FILE = "Sólo se aceptan PDF, imágenes (PNG, JPG, HEIC), CSV o ZIP";
 
 const seedPreviousCoupon = () =>
   MortgageCouponModel.create({
@@ -222,5 +223,73 @@ describe("POST /api/import (captura del crédito)", () => {
       .attach("file", Buffer.from("x"), { filename: "notas.txt", contentType: "text/plain" });
     expect(res.status).toBe(400);
     expect(res.body.error).toBe(UNSUPPORTED_FILE);
+  });
+});
+
+describe("POST /api/import (export de trading)", () => {
+  it("importa el zip del escenario base (kind trading, 201)", async () => {
+    const res = await auth.api.post("/api/import").attach("file", exportZip(baseScenarioFiles()), "export.zip");
+    expect(res.status).toBe(201);
+    expect(res.body.kind).toBe("trading");
+  });
+
+  it("reimportar el mismo zip devuelve duplicate (200)", async () => {
+    await auth.api.post("/api/import").attach("file", exportZip(baseScenarioFiles()), "export.zip");
+    const res = await auth.api.post("/api/import").attach("file", exportZip(baseScenarioFiles()), "export.zip");
+    expect(res.status).toBe(200);
+    expect(res.body.status).toBe("duplicate");
+  });
+
+  it("importa los seis CSV en el mismo request", async () => {
+    const request = Object.entries(baseScenarioFiles()).reduce(
+      (acc, [name, text]) => acc.attach("file", Buffer.from(text), { filename: name, contentType: "text/csv" }),
+      auth.api.post("/api/import"),
+    );
+    const res = await request;
+    expect(res.status).toBe(201);
+    expect(res.body.kind).toBe("trading");
+  });
+
+  it("un CSV que no se reconoce responde 422", async () => {
+    const res = await auth.api
+      .post("/api/import")
+      .attach("file", Buffer.from("a,b\n1,2\n"), { filename: "otro.csv", contentType: "text/csv" });
+    expect(res.status).toBe(422);
+    expect(res.body.error).toContain("No reconozco este CSV del exchange");
+  });
+
+  it("un zip corrupto responde 422", async () => {
+    const res = await auth.api
+      .post("/api/import")
+      .attach("file", Buffer.from("esto no es un zip"), { filename: "roto.zip", contentType: "application/zip" });
+    expect(res.status).toBe(422);
+    expect(res.body.error).toBe("No pude abrir el zip del export");
+  });
+
+  it("dos PDF juntos responden 400", async () => {
+    const res = await auth.api
+      .post("/api/import")
+      .attach("file", Buffer.from("a"), { filename: "a.pdf", contentType: "application/pdf" })
+      .attach("file", Buffer.from("b"), { filename: "b.pdf", contentType: "application/pdf" });
+    expect(res.status).toBe(400);
+    expect(res.body.error).toBe("Los PDF y las imágenes se suben de a uno");
+  });
+
+  it("un PDF mezclado con un CSV responde 400", async () => {
+    const res = await auth.api
+      .post("/api/import")
+      .attach("file", Buffer.from("a"), { filename: "a.pdf", contentType: "application/pdf" })
+      .attach("file", Buffer.from("b"), { filename: "b.csv", contentType: "text/csv" });
+    expect(res.status).toBe(400);
+  });
+
+  it("más de 10 archivos responde 400", async () => {
+    const request = Array.from({ length: 11 }, (_, index) => `f${index}.csv`).reduce(
+      (acc, name) => acc.attach("file", Buffer.from("x"), { filename: name, contentType: "text/csv" }),
+      auth.api.post("/api/import"),
+    );
+    const res = await request;
+    expect(res.status).toBe(400);
+    expect(res.body.error).toBe("Subí hasta 10 archivos");
   });
 });

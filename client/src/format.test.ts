@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { formatLocalDate, formatMoney, formatMoneyOrDash, formatPercentOrDash, formatSignedPercent, formatUva } from "./format.js";
+import { formatLocalDate, formatMoney, formatMoneyOrDash, formatPercentOrDash, formatSignedPercent, formatSignedUsdt, formatSignedUsdtCompact, formatUsdt, formatUva } from "./format.js";
 
 describe("formatSignedPercent", () => {
   it("antepone + a las subas, redondeando a un decimal", () => {
@@ -49,5 +49,49 @@ describe("formatPercentOrDash", () => {
 
   it("devuelve un guion si no hay valor", () => {
     expect(formatPercentOrDash(null)).toBe("—");
+  });
+});
+
+describe("formatUsdt", () => {
+  it("no muestra decimales desde 100", () => {
+    expect(formatUsdt(2468.4)).toBe("2.468");
+  });
+
+  it("muestra hasta dos decimales bajo 100", () => {
+    expect(formatUsdt(0.57)).toBe("0,57");
+  });
+
+  it("escribe los negativos con el signo menos tipográfico", () => {
+    expect(formatUsdt(-2468.4)).toBe("−2.468");
+    expect(formatUsdt(-0.57)).toBe("−0,57");
+    expect(formatUsdt(-0.001)).toBe("0");
+  });
+});
+
+describe("formatSignedUsdt", () => {
+  it("usa el signo menos tipográfico en las bajas", () => {
+    expect(formatSignedUsdt(-5281.6)).toBe("−5.282");
+  });
+
+  it("antepone + a las subas", () => {
+    expect(formatSignedUsdt(95)).toBe("+95");
+  });
+
+  it("no lleva signo en cero", () => {
+    expect(formatSignedUsdt(0)).toBe("0");
+  });
+});
+
+describe("formatSignedUsdtCompact", () => {
+  it("abrevia en miles desde 1000 con una coma decimal", () => {
+    expect(formatSignedUsdtCompact(3812)).toBe("+3,8k");
+    expect(formatSignedUsdtCompact(-5281)).toBe("−5,3k");
+    expect(formatSignedUsdtCompact(12000)).toBe("+12k");
+  });
+
+  it("usa el formato normal bajo 1000", () => {
+    expect(formatSignedUsdtCompact(950)).toBe("+950");
+    expect(formatSignedUsdtCompact(-20.5)).toBe("−20,5");
+    expect(formatSignedUsdtCompact(0)).toBe("0");
   });
 });

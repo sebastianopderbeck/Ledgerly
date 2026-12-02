@@ -17,6 +17,7 @@ import { statementReviewRouter } from "./routes/statementReview.js";
 import { cashFlowRouter } from "./routes/cashFlow.js";
 import { subscriptionsRouter } from "./routes/subscriptions.js";
 import { netWorthRouter } from "./routes/netWorth.js";
+import { tradingRouter } from "./routes/trading.js";
 import { mailRouter } from "./routes/mail.js";
 import { budgetsRouter } from "./routes/budgets.js";
 import { fixedServicesRouter } from "./routes/fixedServices.js";
@@ -61,6 +62,7 @@ export function createApp(
   app.use("/api/cash-flow", cashFlowRouter);
   app.use("/api/subscriptions", subscriptionsRouter);
   app.use("/api/net-worth", netWorthRouter);
+  app.use("/api/trading", tradingRouter);
   app.use("/api/import", importRouter);
   app.use("/api/imports", importsRouter);
   app.use("/api/mail", requireOwner, mailRouter);

@@ -95,7 +95,7 @@ const importPayslipPdf: KindImporter = async (input) => {
   };
 };
 
-const importers: Record<ImportedFileKind, KindImporter> = {
+const importers: Record<Exclude<ImportedFileKind, "trading">, KindImporter> = {
   statement: importStatementPdf,
   coupon: importMortgageCouponPdf,
   auto: importAutoCouponPdf,
