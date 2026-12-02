@@ -187,3 +187,25 @@ export const amountTone = (value: number): "success.main" | "error.main" | "text
   if (isZero(value)) return "text.primary";
   return value > 0 ? "success.main" : "error.main";
 };
+
+export interface TradingBarsRange {
+  min: number;
+  max: number;
+}
+
+export const tradingBarsRange = (bars: TradingBar[]): TradingBarsRange =>
+  bars.reduce<TradingBarsRange>(
+    ({ min, max }, { base, positivo, negativo }) => ({
+      min: Math.min(min, base, base + negativo),
+      max: Math.max(max, base, base + positivo),
+    }),
+    { min: 0, max: 0 },
+  );
+
+export function splitTickLabel(label: string): string[] {
+  const spaces = [...label].flatMap((char, index) => (char === " " ? [index] : []));
+  if (spaces.length === 0) return [label];
+  const middle = label.length / 2;
+  const cut = spaces.reduce((best, index) => (Math.abs(index - middle) < Math.abs(best - middle) ? index : best));
+  return [label.slice(0, cut), label.slice(cut + 1)];
+}

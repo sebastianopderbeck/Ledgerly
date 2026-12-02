@@ -5,7 +5,7 @@ import { TRADING } from "./testing/tradingFixtures.js";
 import {
   TRADE_STATES, TRADING_COPY_NOTE, TRADING_EMPTY_TEXT, TRADING_FOOTNOTE, TRADING_INTRO, TRADING_RECENT_COUNT,
   showAllTradesLabel, tradeTitle, tradingBars, tradingInsight, tradingNoRowsText, tradingSubtitle, tradingVerdict,
-  unknownRowsNote, visibleTrades, winRateSub, tradingKpis, amountTone,
+  unknownRowsNote, visibleTrades, winRateSub, tradingKpis, amountTone, tradingBarsRange, splitTickLabel,
 } from "./trading.js";
 
 const YEAR_2026 = { kind: "years" as const, years: ["2026"] };
@@ -224,5 +224,41 @@ describe("amountTone", () => {
     expect(amountTone(10)).toBe("success.main");
     expect(amountTone(-10)).toBe("error.main");
     expect(amountTone(0.001)).toBe("text.primary");
+  });
+});
+
+describe("tradingBarsRange", () => {
+  it("cubre el punto más bajo y el más alto del puente", () => {
+    expect(tradingBarsRange(tradingBars(TRADING))).toEqual({ min: -75, max: 250 });
+  });
+
+  it("arranca en cero cuando todo suma", () => {
+    const soloGanancias: TradingDTO = {
+      ...TRADING,
+      resultado: 70,
+      componentes: { copy: 0, ganados: 50, perdidos: 0, liquidaciones: 0, comisiones: -5, funding: 0, regalos: 25 },
+    };
+    expect(tradingBarsRange(tradingBars(soloGanancias))).toEqual({ min: 0, max: 70 });
+  });
+
+  it("incluye el total negativo", () => {
+    const perdiendo: TradingDTO = {
+      ...TRADING,
+      resultado: -300,
+      componentes: { copy: 0, ganados: 0, perdidos: 0, liquidaciones: -300, comisiones: 0, funding: 0, regalos: 0 },
+    };
+    expect(tradingBarsRange(tradingBars(perdiendo))).toEqual({ min: -300, max: 0 });
+  });
+});
+
+describe("splitTickLabel", () => {
+  it("corta en el espacio más cercano al medio", () => {
+    expect(splitTickLabel("Copy trading (sin detalle)")).toEqual(["Copy trading", "(sin detalle)"]);
+    expect(splitTickLabel("9 trades ganados")).toEqual(["9 trades", "ganados"]);
+    expect(splitTickLabel("Regalos del exchange")).toEqual(["Regalos del", "exchange"]);
+  });
+
+  it("deja en una línea las palabras sueltas", () => {
+    expect(splitTickLabel("Comisiones")).toEqual(["Comisiones"]);
   });
 });

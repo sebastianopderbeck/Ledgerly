@@ -1,9 +1,9 @@
 import { ResponsiveBar, type BarDatum } from "@nivo/bar";
+import type { AxisTickProps } from "@nivo/axes";
 import { Box, useTheme } from "@mui/material";
 import { alpha } from "@mui/material/styles";
 import { formatSignedUsdt, formatUsdt } from "../../format.js";
-import type { TradingBar, TradingBarKind } from "../../trading.js";
-import { useIsMobile } from "../../useIsMobile.js";
+import { splitTickLabel, tradingBarsRange, type TradingBar, type TradingBarKind } from "../../trading.js";
 import { nivoTheme } from "./nivoTheme.js";
 
 interface TradingBridgeChartProps {
@@ -19,10 +19,25 @@ const KEYS = ["base", "positivo", "negativo"];
 const TRANSPARENT = "rgba(0,0,0,0)";
 const COPY_OPACITY = 0.35;
 const Y_TICKS = 5;
+const LINE_HEIGHT = 14;
+const TICK_OFFSET = 14;
+
+const renderWrappedTick = ({ value, x, y, textAnchor, theme }: AxisTickProps<string>) => {
+  const lines = splitTickLabel(String(value));
+  const tspans = lines.map((line, lineIndex) => (
+    <tspan key={line} x={0} dy={lineIndex === 0 ? 0 : LINE_HEIGHT}>{line}</tspan>
+  ));
+  const textStyle = { ...theme.text, dominantBaseline: "central" } as const;
+
+  return (
+    <g transform={`translate(${x},${y + TICK_OFFSET})`}>
+      <text textAnchor={textAnchor === "middle" ? "middle" : "start"} style={textStyle}>{tspans}</text>
+    </g>
+  );
+};
 
 export const TradingBridgeChart = ({ bars }: TradingBridgeChartProps) => {
   const theme = useTheme();
-  const isMobile = useIsMobile();
   const { success, error } = theme.palette;
   const rows: BarDatum[] = bars.map(({ paso, valor, base, positivo, negativo, tipo }) => ({ paso, valor, base, positivo, negativo, tipo }));
   const barColors: Record<Exclude<TradingBarKind, "total">, string> = {
@@ -41,7 +56,7 @@ export const TradingBridgeChart = ({ bars }: TradingBridgeChartProps) => {
     if (id === "positivo" || showOnNegative) return formatSignedUsdt(Number(data.valor));
     return "";
   };
-  const rotation = isMobile ? -35 : 0;
+  const { min, max } = tradingBarsRange(bars);
 
   return (
     <Box sx={{ height: 280 }}>
@@ -51,15 +66,16 @@ export const TradingBridgeChart = ({ bars }: TradingBridgeChartProps) => {
         keys={KEYS}
         indexBy="paso"
         groupMode="stacked"
+        valueScale={{ type: "linear", min, max }}
         colors={colorOf}
-        margin={{ top: 24, right: 16, bottom: isMobile ? 96 : 56, left: 56 }}
+        margin={{ top: 24, right: 16, bottom: 64, left: 56 }}
         padding={0.35}
         borderRadius={4}
         enableGridX={false}
         isInteractive={false}
         label={labelOf}
         labelTextColor={theme.palette.text.primary}
-        axisBottom={{ tickSize: 0, tickPadding: 8, tickRotation: rotation }}
+        axisBottom={{ tickSize: 0, tickPadding: 8, renderTick: renderWrappedTick }}
         gridYValues={Y_TICKS}
         axisLeft={{ tickSize: 0, tickPadding: 8, tickValues: Y_TICKS, format: (value) => formatUsdt(Number(value)) }}
         motionConfig="gentle"
