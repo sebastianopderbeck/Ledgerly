@@ -53,6 +53,15 @@ describe("ImportedFilesTable", () => {
     expect(screen.getByText(/también se borran sus movimientos/i)).toBeInTheDocument();
   });
 
+  it("avisa que borrar un import de trading también borra sus movimientos", async () => {
+    setup([
+      { id: "t1", kind: "trading", fileName: "export-trading.zip", uploadedAt: "2026-07-06T12:00:00.000Z",
+        documentDate: null, description: "Trading · 4 movimientos", needsReview: false },
+    ]);
+    await userEvent.click(screen.getByRole("button", { name: "borrar export-trading.zip" }));
+    expect(screen.getByText(/también se borran los movimientos que trajo\./i)).toBeInTheDocument();
+  });
+
   it("cancelar no llama onDelete", async () => {
     const onDelete = setup();
     await userEvent.click(screen.getByRole("button", { name: "borrar visa-julio.pdf" }));

@@ -4,19 +4,13 @@ import DeleteIcon from "@mui/icons-material/Delete";
 import { DataGrid, type GridColDef, type GridRenderCellParams } from "@mui/x-data-grid";
 import type { ImportedFileDTO } from "@ledgerly/shared";
 import { formatLocalDate } from "../format.js";
-import { IMPORTED_FILE_KIND_LABELS } from "../importedFiles.js";
+import { IMPORTED_FILE_KIND_LABELS, importedFileDeleteMessage } from "../importedFiles.js";
 import { ConfirmDialog } from "./ConfirmDialog.js";
 
 interface ImportedFilesTableProps {
   rows: ImportedFileDTO[];
   onDelete: (file: ImportedFileDTO) => void;
 }
-
-const deleteMessage = (file: ImportedFileDTO | null): string => {
-  if (!file) return "";
-  const cascade = file.kind === "statement" ? " También se borran sus movimientos." : "";
-  return `¿Borrar ${file.fileName}?${cascade} Esta acción no se puede deshacer.`;
-};
 
 export const ImportedFilesTable = ({ rows, onDelete }: ImportedFilesTableProps) => {
   const [pending, setPending] = useState<ImportedFileDTO | null>(null);
@@ -78,7 +72,7 @@ export const ImportedFilesTable = ({ rows, onDelete }: ImportedFilesTableProps) 
       <ConfirmDialog
         open={pending !== null}
         title="Borrar archivo"
-        message={deleteMessage(pending)}
+        message={importedFileDeleteMessage(pending)}
         confirmLabel="Borrar"
         onConfirm={confirmDelete}
         onClose={() => setPending(null)}
