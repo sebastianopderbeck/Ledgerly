@@ -5,6 +5,7 @@ import { pointOnDate } from "../stats/rateOnDate.js";
 import { daysBetween } from "../stats/months.js";
 
 export const MEP_FRESHNESS_DAYS = 3;
+export const NO_MEP = "No hay cotización del dólar MEP. Actualizá los datos con el botón de la barra superior.";
 
 export type MepResolver = (fecha: string) => Promise<SeriePoint | null>;
 
@@ -19,4 +20,9 @@ export function createMepResolver(
     const valor = await live(fecha);
     return valor === null ? null : { fecha, valor };
   };
+}
+
+export async function mepOnDates(resolve: MepResolver, fechas: string[]): Promise<Map<string, number>> {
+  const puntos = await Promise.all(fechas.map(async (fecha) => [fecha, await resolve(fecha)] as const));
+  return new Map(puntos.flatMap(([fecha, punto]) => (punto ? [[fecha, punto.valor] as const] : [])));
 }

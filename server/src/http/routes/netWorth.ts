@@ -13,7 +13,7 @@ import {
 import { toManualAssetDTO } from "../mappers.js";
 import { buildNetWorth, firstDataMonth, type NetWorthInputs } from "../../stats/netWorth.js";
 import { buildInvestments, firstInvestmentDate, investmentRateDates } from "../../stats/investments.js";
-import { createMepResolver } from "../../fx/mepOnDate.js";
+import { createMepResolver, mepOnDates, NO_MEP } from "../../fx/mepOnDate.js";
 import { pointOnDate } from "../../stats/rateOnDate.js";
 import { fetchOficialRate } from "../../fx/dollarRate.js";
 import type { SeriePoint } from "../../fx/macroSources.js";
@@ -34,7 +34,6 @@ const CLASS_REQUIRED = "Elegí la clase de la inversión";
 const CLASS_ONLY_INVESTMENT = "Solo las inversiones llevan clase";
 const HAS_MOVEMENTS = "Tiene aportes o retiros anotados: borralos antes de cambiar el tipo";
 const INVESTMENT: ManualAssetType = "inversion";
-const NO_MEP = "No hay cotización del dólar MEP. Actualizá los datos con el botón de la barra superior.";
 
 const todayIso = (): string => new Date().toISOString().slice(0, 10);
 
@@ -233,11 +232,7 @@ netWorthRouter.get("/investments", asyncHandler(async (req, res) => {
   const desde = desdeParam ?? earliest(firstInvestmentDate(assets) ?? hasta, hasta);
   const resolve = createMepResolver(mepPoints.map(({ fecha, valor }) => ({ fecha, valor })));
   const fechas = investmentRateDates(assets, desde, hasta);
-  const puntos = await Promise.all(fechas.map(async (fecha) => [fecha, await resolve(fecha)] as const));
-  const mep = new Map<string, number>();
-  puntos.forEach(([fecha, punto]) => {
-    if (punto) mep.set(fecha, punto.valor);
-  });
+  const mep = await mepOnDates(resolve, fechas);
   const mepHasta = await resolve(hasta);
   if (mep.size !== fechas.length || !mepHasta) throw new HttpError(503, NO_MEP);
   res.json(buildInvestments(assets, desde, hasta, mep, mepHasta));
