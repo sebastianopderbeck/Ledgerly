@@ -24,6 +24,7 @@ function route(url: string) {
   if (url.includes("/stats/summary")) return { currency: "ARS", totalPurchases: 2000, transactionCount: 2, statementCount: 1, futureInstallmentTotal: 3000 };
   if (url.includes("/stats/last-statement/by-category")) return [{ category: "Restaurantes", total: 900, count: 2 }];
   if (url.includes("/stats/by-category")) return [{ category: "Compras", total: 1500, count: 1 }];
+  if (url.includes("/stats/paid-monthly")) return [{ month: "2026-05", total: 700000, count: 1 }];
   if (url.includes("/stats/monthly")) return [{ month: "2026-05", total: 2000, count: 2 }];
   if (url.includes("/stats/future-installments/detail")) return [];
   if (url.includes("/stats/future-installments")) return [{ month: "2026-06", total: 1500 }];
@@ -50,6 +51,13 @@ describe("DashboardPage", () => {
     expect(await screen.findByText("A pagar al cierre")).toBeInTheDocument();
     expect(await screen.findByText("A pagar por mes en USD (al oficial)")).toBeInTheDocument();
     expect(screen.getAllByText((text) => text.includes("≈")).length).toBeGreaterThan(0);
+  });
+
+  it("la evolución mensual muestra lo pagado por mes de vencimiento con los filtros elegidos", async () => {
+    renderWithProviders(<DashboardPage />, { route: "/?year=2025&year=2026" });
+    expect(await screen.findByText("Lo que pagaste de las tarjetas, según el mes en que vence cada resumen.")).toBeInTheDocument();
+    expect(urlOf("/stats/paid-monthly")).toContain("currency=ARS");
+    expect(urlOf("/stats/paid-monthly")).toContain("year=2025&year=2026");
   });
 
   it("por defecto pide las estadísticas del año actual", async () => {
