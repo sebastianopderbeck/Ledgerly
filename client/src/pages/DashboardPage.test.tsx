@@ -56,6 +56,7 @@ describe("DashboardPage", () => {
   it("la evolución mensual muestra lo pagado por mes de vencimiento con los filtros elegidos", async () => {
     renderWithProviders(<DashboardPage />, { route: "/?year=2025&year=2026" });
     expect(await screen.findByText("Lo que pagaste de las tarjetas, según el mes en que vence cada resumen.")).toBeInTheDocument();
+    expect(await screen.findByText("Los mismos meses que la evolución mensual: los pesos al oficial del mes más lo que pagaste en dólares.")).toBeInTheDocument();
     expect(urlOf("/stats/paid-monthly")).toContain("currency=ARS");
     expect(urlOf("/stats/paid-monthly")).toContain("year=2025&year=2026");
   });
