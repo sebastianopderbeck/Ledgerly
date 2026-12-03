@@ -2,8 +2,9 @@ import { describe, it, expect } from "vitest";
 import type { CashFlowMonthDTO, InvestmentBridge } from "@ledgerly/shared";
 import { formatMoney } from "./format.js";
 import {
-  alertLabel, amountIn, bridgeStepLabel, bridgeSteps, classLabel, investmentYears, startDateLabel, fundingSummary, gainColor, gainSubtitle, investmentPeriod, otherCurrency,
-  periodInflation, rendimientoLabel, yearStartOf,
+  alertLabel, amountIn, bridgeStepLabel, bridgeSteps, classLabel, investmentYears, startDateLabel, fundingBarSegments, fundingRows,
+  fundingSummary, gainColor, gainSubtitle, investmentPeriod, otherCurrency, periodInflation, rendimientoLabel, yearStartOf,
+  type FundingSummary,
 } from "./investments.js";
 
 const TODAY = "2026-12-01";
@@ -50,32 +51,91 @@ describe("fundingSummary", () => {
   const aportes = [{ mes: "2026-01", ars: 900 }, { mes: "2026-12", ars: 5_000 }];
 
   it("suma solo los meses completos del período y compara con los aportes de esos meses", () => {
-    expect(fundingSummary(meses, "2026-01-01", TODAY, aportes)).toEqual({
-      ingresos: 5_800, tarjetas: 2_000, hipoteca: 1_200, otros: 800, libre: 1_800,
-      invertido: 900, porcentaje: 0.5, sinInvertir: 900, excedente: 0, meses: 2,
+    expect(fundingSummary(meses, "2026-01-01", TODAY, aportes, [])).toEqual({
+      ingresos: 5_800, tarjetas: 2_000, hipoteca: 1_200, otros: 800, volvioDelTrading: 0, libre: 1_800,
+      cartera: 900, trading: 0, invertido: 900, porcentaje: 0.5, sinInvertir: 900, excedente: 0, meses: 2,
       notas: ["Sin octubre 2026: falta resumen Visa y recibo de sueldo", "Sin diciembre 2026: todavía no cerró"],
     });
   });
 
+  it("lo que pusiste de más en el trading cuenta como invertido", () => {
+    const trading = [{ mes: "2026-01", ars: 500 }, { mes: "2026-02", ars: -200 }, { mes: "2026-12", ars: 4_000 }];
+    expect(fundingSummary(meses, "2026-01-01", TODAY, aportes, trading)).toMatchObject({
+      volvioDelTrading: 0, libre: 1_800, cartera: 900, trading: 300, invertido: 1_200, porcentaje: 1_200 / 1_800,
+      sinInvertir: 600, excedente: 0,
+    });
+  });
+
+  it("lo que sacaste de más del trading se suma a lo que te quedó libre", () => {
+    const trading = [{ mes: "2026-01", ars: 100 }, { mes: "2026-02", ars: -700 }];
+    expect(fundingSummary(meses, "2026-01-01", TODAY, aportes, trading)).toMatchObject({
+      volvioDelTrading: 600, libre: 2_400, trading: 0, invertido: 900, porcentaje: 900 / 2_400, sinInvertir: 1_500,
+    });
+  });
+
   it("si se aportó más de lo libre lo cuenta como excedente", () => {
-    const summary = fundingSummary([month("2026-01")], "2026-01-01", TODAY, [{ mes: "2026-01", ars: 1_300 }]);
+    const summary = fundingSummary([month("2026-01")], "2026-01-01", TODAY, [{ mes: "2026-01", ars: 1_300 }], []);
     expect(summary).toMatchObject({ sinInvertir: 0, excedente: 300, porcentaje: 1.3 });
   });
 
   it("con un margen negativo y sin aportes no inventa un excedente", () => {
-    const summary = fundingSummary([month("2026-01", { margen: -200 })], "2026-01-01", TODAY, []);
+    const summary = fundingSummary([month("2026-01", { margen: -200 })], "2026-01-01", TODAY, [], []);
     expect(summary).toMatchObject({ libre: -200, invertido: 0, porcentaje: null, sinInvertir: 0, excedente: 0 });
   });
 
   it("con un margen negativo, lo que se aportó es todo excedente", () => {
-    const summary = fundingSummary([month("2026-01", { margen: -200 })], "2026-01-01", TODAY, [{ mes: "2026-01", ars: 100 }]);
+    const summary = fundingSummary([month("2026-01", { margen: -200 })], "2026-01-01", TODAY, [{ mes: "2026-01", ars: 100 }], []);
     expect(summary).toMatchObject({ excedente: 100, sinInvertir: 0 });
   });
 
   it("sin meses completos no calcula el porcentaje pero deja las notas", () => {
-    const summary = fundingSummary([meses[2]], "2026-01-01", TODAY, aportes);
-    expect(summary).toMatchObject({ meses: 0, libre: 0, porcentaje: null });
+    const summary = fundingSummary([meses[2]], "2026-01-01", TODAY, aportes, [{ mes: "2026-10", ars: 700 }]);
+    expect(summary).toMatchObject({ meses: 0, libre: 0, trading: 0, porcentaje: null });
     expect(summary.notas).toEqual(["Sin octubre 2026: falta resumen Visa y recibo de sueldo"]);
+  });
+});
+
+const SUMMARY: FundingSummary = {
+  ingresos: 5_800, tarjetas: 2_000, hipoteca: 1_200, otros: 800, volvioDelTrading: 0, libre: 1_800, cartera: 900,
+  trading: 0, invertido: 900, porcentaje: 0.5, sinInvertir: 900, excedente: 0, meses: 2, notas: [],
+};
+
+describe("fundingRows", () => {
+  it("resta los gastos fijos de los ingresos hasta lo que te quedó libre", () => {
+    expect(fundingRows(SUMMARY)).toEqual([
+      { label: "Ingresos", value: formatMoney(5_800, "ARS"), total: false },
+      { label: "Tarjetas de crédito", value: `− ${formatMoney(2_000, "ARS")}`, total: false },
+      { label: "Crédito hipotecario", value: `− ${formatMoney(1_200, "ARS")}`, total: false },
+      { label: "Auto, servicios y suscripciones", value: `− ${formatMoney(800, "ARS")}`, total: false },
+      { label: "Te quedó libre", value: formatMoney(1_800, "ARS"), total: true },
+    ]);
+  });
+
+  it("suma lo que volvió del trading antes de lo libre", () => {
+    const rows = fundingRows({ ...SUMMARY, volvioDelTrading: 600, libre: 2_400 });
+    expect(rows.slice(-2)).toEqual([
+      { label: "Volvió del trading", value: `+ ${formatMoney(600, "ARS")}`, total: false },
+      { label: "Te quedó libre", value: formatMoney(2_400, "ARS"), total: true },
+    ]);
+  });
+});
+
+describe("fundingBarSegments", () => {
+  it("parte lo libre entre la cartera y lo que no se invirtió", () => {
+    expect(fundingBarSegments(SUMMARY)).toEqual([
+      { id: "cartera", label: "A la cartera", valor: 900, color: "primary.main" },
+      { id: "sinInvertir", label: "Quedó en la cuenta o se gastó fuera de lo registrado", valor: 900, color: "action.disabled" },
+    ]);
+  });
+
+  it("suma el trading como otra parte cuando pusiste más de lo que sacaste", () => {
+    const segments = fundingBarSegments({ ...SUMMARY, trading: 300, invertido: 1_200, sinInvertir: 600 });
+    expect(segments.map(({ id, valor }) => [id, valor])).toEqual([["cartera", 900], ["trading", 300], ["sinInvertir", 600]]);
+    expect(segments[1]).toMatchObject({ label: "Al trading", color: "secondary.main" });
+  });
+
+  it("no dibuja una cartera negativa", () => {
+    expect(fundingBarSegments({ ...SUMMARY, cartera: -100, invertido: -100, sinInvertir: 1_800 })[0].valor).toBe(0);
   });
 });
 

@@ -1,6 +1,6 @@
 import {
   INVESTMENT_CLASS_LABELS, type CashFlowMonthDTO, type Currency, type InflationRateDTO, type InvestmentAlert,
-  type InvestmentBridge, type InvestmentClass, type ManualAssetDTO, type Money,
+  type InvestmentBridge, type InvestmentClass, type ManualAssetDTO, type Money, type MonthlyArsDTO,
 } from "@ledgerly/shared";
 import { yearsOf, type YearSelection } from "./filters/globalFilters.js";
 import { formatMoney, formatPercent, formatSignedPercent } from "./format.js";
@@ -16,13 +16,31 @@ export interface FundingSummary {
   tarjetas: number;
   hipoteca: number;
   otros: number;
+  volvioDelTrading: number;
   libre: number;
+  cartera: number;
+  trading: number;
   invertido: number;
   porcentaje: number | null;
   sinInvertir: number;
   excedente: number;
   meses: number;
   notas: string[];
+}
+
+export interface FundingRow {
+  label: string;
+  value: string;
+  total: boolean;
+}
+
+export type FundingSegmentId = "cartera" | "trading" | "sinInvertir";
+
+export interface FundingSegment {
+  id: FundingSegmentId;
+  label: string;
+  valor: number;
+  color: string;
 }
 
 export type BridgeStepName = "Inicio" | "Aportes" | "Rendimiento" | "Hoy";
@@ -78,19 +96,27 @@ const monthNote = ({ mes, estado, faltantes }: CashFlowMonthDTO): string[] => {
   return [];
 };
 
+const inMonths = (porMes: MonthlyArsDTO[], meses: Set<string>): number =>
+  sum(porMes.filter(({ mes }) => meses.has(mes)).map(({ ars }) => ars));
+
 export function fundingSummary(
   meses: CashFlowMonthDTO[],
   desde: string,
   hasta: string,
-  aportesPorMes: InvestmentBridge["aportesPorMes"],
+  aportesPorMes: MonthlyArsDTO[],
+  tradingPorMes: MonthlyArsDTO[],
 ): FundingSummary {
   const enPeriodo = meses
     .filter(({ mes }) => mes >= monthOf(desde) && mes <= monthOf(hasta))
     .sort((a, b) => a.mes.localeCompare(b.mes));
   const completos = enPeriodo.filter(({ estado }) => estado === "completo");
   const mesesCompletos = new Set(completos.map(({ mes }) => mes));
-  const libre = sum(completos.map(({ margen }) => margen ?? 0));
-  const invertido = sum(aportesPorMes.filter(({ mes }) => mesesCompletos.has(mes)).map(({ ars }) => ars));
+  const tradingNeto = inMonths(tradingPorMes, mesesCompletos);
+  const volvioDelTrading = Math.max(-tradingNeto, 0);
+  const trading = Math.max(tradingNeto, 0);
+  const libre = sum(completos.map(({ margen }) => margen ?? 0)) + volvioDelTrading;
+  const cartera = inMonths(aportesPorMes, mesesCompletos);
+  const invertido = cartera + trading;
   const libreDisponible = Math.max(libre, 0);
   const aportado = Math.max(invertido, 0);
   return {
@@ -98,7 +124,10 @@ export function fundingSummary(
     tarjetas: sum(completos.map(({ tarjetas }) => tarjetas)),
     hipoteca: sum(completos.map(({ hipoteca }) => hipoteca)),
     otros: sum(completos.map(({ auto, servicios, suscripciones }) => auto + servicios + suscripciones)),
+    volvioDelTrading,
     libre,
+    cartera,
+    trading,
     invertido,
     porcentaje: libre > 0 ? invertido / libre : null,
     sinInvertir: Math.max(libreDisponible - aportado, 0),
@@ -106,6 +135,33 @@ export function fundingSummary(
     meses: completos.length,
     notas: enPeriodo.flatMap(monthNote),
   };
+}
+
+const ars = (value: number): string => formatMoney(value, "ARS");
+
+export function fundingRows({ ingresos, tarjetas, hipoteca, otros, volvioDelTrading, libre }: FundingSummary): FundingRow[] {
+  const fromTrading: FundingRow[] = volvioDelTrading > 0
+    ? [{ label: "Volvió del trading", value: `+ ${ars(volvioDelTrading)}`, total: false }]
+    : [];
+  return [
+    { label: "Ingresos", value: ars(ingresos), total: false },
+    { label: "Tarjetas de crédito", value: `− ${ars(tarjetas)}`, total: false },
+    { label: "Crédito hipotecario", value: `− ${ars(hipoteca)}`, total: false },
+    { label: "Auto, servicios y suscripciones", value: `− ${ars(otros)}`, total: false },
+    ...fromTrading,
+    { label: "Te quedó libre", value: ars(libre), total: true },
+  ];
+}
+
+export function fundingBarSegments({ cartera, trading, sinInvertir }: FundingSummary): FundingSegment[] {
+  const tradingSegment: FundingSegment[] = trading > 0
+    ? [{ id: "trading", label: "Al trading", valor: trading, color: "secondary.main" }]
+    : [];
+  return [
+    { id: "cartera", label: "A la cartera", valor: Math.max(cartera, 0), color: "primary.main" },
+    ...tradingSegment,
+    { id: "sinInvertir", label: "Quedó en la cuenta o se gastó fuera de lo registrado", valor: sinInvertir, color: "action.disabled" },
+  ];
 }
 
 export function periodInflation(inflation: InflationRateDTO[], desde: string, hasta: string): number | null {

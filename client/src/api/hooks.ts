@@ -6,7 +6,7 @@ import type {
   MacroRefreshDTO, MacroSeriesDTO,
   ManualAssetCreateDTO, ManualAssetDTO, ManualAssetUpdateDTO, MerchantStat, MonthlyStat, MonthlyUsdStat, MortgageCouponDTO,
   NetWorthDTO, OficialRateDTO, PayslipDTO, PayslipSummaryDTO, StatementDTO, StatementReviewDTO, StatementReviewKeysDTO,
-  SubscriptionCadenceInput, SubscriptionsReportDTO, SummaryStat, TradingDTO, TransactionDTO, UncategorizedInboxDTO,
+  SubscriptionCadenceInput, SubscriptionsReportDTO, SummaryStat, TradingDTO, TradingFlowsDTO, TransactionDTO, UncategorizedInboxDTO,
 } from "@ledgerly/shared";
 import { applyReviewedDelta } from "../statementReview.js";
 import type { InvestmentPeriod } from "../investments.js";
@@ -362,6 +362,13 @@ export function useTrading({ desde, hasta }: InvestmentPeriod) {
   return useQuery({
     queryKey: ["trading", desde ?? "all", hasta],
     queryFn: async () => (await apiFetch<TradingDTO | undefined>(`/trading${qs({ desde, hasta })}`)) ?? null,
+  });
+}
+
+export function useTradingFlows() {
+  return useQuery({
+    queryKey: ["trading-flows"],
+    queryFn: () => apiFetch<TradingFlowsDTO>("/trading/flows"),
   });
 }
 
