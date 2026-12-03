@@ -3,6 +3,7 @@ import {
   type Cadencia, type CashFlowDTO, type CashFlowMonthDTO, type Currency, type FixedServiceCadencia, type PayslipTipo,
 } from "@ledgerly/shared";
 import { addDays, addMonths, addMonthsClamped, daysBetween, monthOf, monthRange, monthsBetween } from "./months.js";
+import { dedupeStatements } from "./dedupeStatements.js";
 import { rateOnDate, type RatePoint } from "./rateOnDate.js";
 import { raiseFactor, raisesBetween, type SalaryInflation, type SalaryRaise } from "./salaryRaise.js";
 import { DIAS_CIERRE_A_VENCIMIENTO, statementDueDate } from "./statementDueDate.js";
@@ -409,16 +410,6 @@ const isMensual = (payslip: CashFlowPayslip): boolean => payslip.tipo === "mensu
 const isSac = (payslip: CashFlowPayslip): boolean => payslip.tipo === "sac";
 
 const netos = (payslips: CashFlowPayslip[]): number => sum(payslips.map((payslip) => payslip.neto));
-
-function dedupeStatements(statements: CashFlowStatement[]): CashFlowStatement[] {
-  const byKey = new Map<string, CashFlowStatement>();
-  statements.forEach((statement, index) => {
-    const key = statement.closingDate ? `${statement.issuer}|${statement.closingDate}` : `sin-cierre|${index}`;
-    const current = byKey.get(key);
-    if (!current || statement.uploadedAt > current.uploadedAt) byKey.set(key, statement);
-  });
-  return [...byKey.values()];
-}
 
 function datedStatements(statements: CashFlowStatement[]): DatedStatement[] {
   return statements
