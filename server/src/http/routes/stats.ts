@@ -3,13 +3,15 @@ import type { FilterQuery, Types } from "mongoose";
 import { userIdOf } from "../../auth/requireUser.js";
 import { asyncHandler } from "../errors.js";
 import { StatementModel, TransactionModel, type TransactionDoc, type StatementDoc } from "../../db/models.js";
+import { signedAmountOf } from "../../db/signedAmount.js";
 import { computeFutureInstallments, computeFutureInstallmentsDetail, remainingInstallmentDebt } from "../../stats/futureInstallments.js";
-import { representativeRateDate, consumptionMonth } from "../../stats/monthlyUsd.js";
+import { representativeRateDate } from "../../stats/monthlyUsd.js";
 import { latestStatementIdsPerIssuer } from "../../stats/lastStatement.js";
 import { fetchOficialRate } from "../../fx/dollarRate.js";
 import { buildInstallmentPurchases, type InstallmentOccurrence } from "../../stats/installmentPurchases.js";
 import { statementDueDate } from "../../stats/statementDueDate.js";
-import type { Currency, MonthlyUsdStat } from "@ledgerly/shared";
+import { paidByMonth, paidInUsd, paidMonths, type PaidStatement } from "../../stats/paidByMonth.js";
+import type { Currency } from "@ledgerly/shared";
 import { monthInYears, parseYears, yearDateRanges } from "../yearFilter.js";
 
 function baseMatch(q: Record<string, unknown>, userId: Types.ObjectId): FilterQuery<TransactionDoc> {
@@ -76,7 +78,7 @@ export const statsRouter = Router();
 statsRouter.get("/by-category", asyncHandler(async (req, res) => {
   const rows = await TransactionModel.aggregate([
     { $match: baseMatch(req.query as Record<string, unknown>, userIdOf(req)) },
-    { $group: { _id: "$category", total: { $sum: "$amount" }, count: { $sum: 1 } } },
+    { $group: { _id: "$category", total: { $sum: signedAmountOf() }, count: { $sum: 1 } } },
     { $project: { _id: 0, category: "$_id", total: 1, count: 1 } },
     { $sort: { total: -1 } },
   ]);
@@ -109,7 +111,7 @@ statsRouter.get("/last-statement/by-category", asyncHandler(async (req, res) => 
     : { $cond: [{ $eq: ["$currency", "USD"] }, { $multiply: ["$amount", usdToArs] }, "$amount"] };
   const rows = await TransactionModel.aggregate([
     { $match: { userId, type: "purchase", currency: { $in: currencies }, statementId: { $in: ids } } },
-    { $group: { _id: "$category", total: { $sum: amountInCurrency }, count: { $sum: 1 } } },
+    { $group: { _id: "$category", total: { $sum: signedAmountOf(amountInCurrency) }, count: { $sum: 1 } } },
     { $project: { _id: 0, category: "$_id", total: 1, count: 1 } },
     { $sort: { total: -1 } },
   ]);
@@ -119,45 +121,67 @@ statsRouter.get("/last-statement/by-category", asyncHandler(async (req, res) => 
 statsRouter.get("/monthly", asyncHandler(async (req, res) => {
   const rows = await TransactionModel.aggregate([
     { $match: baseMatch(req.query as Record<string, unknown>, userIdOf(req)) },
-    { $group: { _id: { $dateToString: { format: "%Y-%m", date: "$date" } }, total: { $sum: "$amount" }, count: { $sum: 1 } } },
+    { $group: { _id: { $dateToString: { format: "%Y-%m", date: "$date" } }, total: { $sum: signedAmountOf() }, count: { $sum: 1 } } },
     { $project: { _id: 0, month: "$_id", total: 1, count: 1 } },
     { $sort: { month: 1 } },
   ]);
   res.json(rows);
 }));
 
-statsRouter.get("/monthly-usd", asyncHandler(async (req, res) => {
-  const q = req.query as Record<string, unknown>;
-  const filter: FilterQuery<StatementDoc> = { userId: userIdOf(req) };
-  if (typeof q.cardLabel === "string") filter.cardLabel = q.cardLabel;
+const statementFilterOf = (q: Record<string, unknown>, userId: Types.ObjectId): FilterQuery<StatementDoc> =>
+  (typeof q.cardLabel === "string" ? { userId, cardLabel: q.cardLabel } : { userId });
+
+const monthRangeOf = (q: Record<string, unknown>): ((month: string) => boolean) => {
   const fromMonth = typeof q.from === "string" ? q.from.slice(0, 7) : null;
   const toMonth = typeof q.to === "string" ? q.to.slice(0, 7) : null;
-  const inMonthRange = (month: string): boolean =>
-    (fromMonth === null || month >= fromMonth) && (toMonth === null || month <= toMonth);
-  const statements = await StatementModel.find(filter).lean();
-  const totalArsByMonth = new Map<string, number>();
-  for (const statement of statements) {
-    if (!statement.closingDate) continue;
-    const month = consumptionMonth(statement.closingDate.toISOString().slice(0, 10));
-    totalArsByMonth.set(month, (totalArsByMonth.get(month) ?? 0) + (statement.totals?.saldoActual?.ars ?? 0));
-  }
+  return (month) => (fromMonth === null || month >= fromMonth) && (toMonth === null || month <= toMonth);
+};
+
+const paidStatementsOf = (statements: StatementDoc[]): PaidStatement[] => statements.map((statement) => ({
+  issuer: statement.issuer,
+  closingDate: isoDay(statement.closingDate),
+  dueDate: isoDay(statement.dueDate),
+  saldoArs: statement.totals?.saldoActual?.ars ?? 0,
+  saldoUsd: statement.totals?.saldoActual?.usd ?? 0,
+  uploadedAt: (statement as unknown as { uploadedAt: Date }).uploadedAt.toISOString(),
+}));
+
+const loadPaidStatements = async (q: Record<string, unknown>, userId: Types.ObjectId): Promise<PaidStatement[]> =>
+  paidStatementsOf(await StatementModel.find(statementFilterOf(q, userId)).lean());
+
+const monthFilterOf = (q: Record<string, unknown>): ((month: string) => boolean) => {
+  const inMonthRange = monthRangeOf(q);
   const years = parseYears(q.year);
-  const months = [...totalArsByMonth.keys()].filter((month) => monthInYears(month, years) && inMonthRange(month)).sort();
+  return (month) => monthInYears(month, years) && inMonthRange(month);
+};
+
+statsRouter.get("/paid-monthly", asyncHandler(async (req, res) => {
+  const q = req.query as Record<string, unknown>;
+  const currency: Currency = q.currency === "USD" ? "USD" : "ARS";
+  const inMonths = monthFilterOf(q);
+  const paid = paidByMonth(await loadPaidStatements(q, userIdOf(req)), currency);
+  res.json(paid.filter(({ month }) => inMonths(month)));
+}));
+
+statsRouter.get("/monthly-usd", asyncHandler(async (req, res) => {
+  const q = req.query as Record<string, unknown>;
+  const statements = await loadPaidStatements(q, userIdOf(req));
+  const ars = paidByMonth(statements, "ARS");
+  const usd = paidByMonth(statements, "USD");
+  const months = paidMonths(ars, usd).filter(monthFilterOf(q));
   const today = new Date().toISOString().slice(0, 10);
-  const result: MonthlyUsdStat[] = [];
+  const rates = new Map<string, number | null>();
   for (const month of months) {
-    const totalArs = totalArsByMonth.get(month)!;
-    const rate = await fetchOficialRate(representativeRateDate(month, today));
-    result.push({ month, totalArs, rate, totalUsd: rate ? totalArs / rate : null });
+    rates.set(month, await fetchOficialRate(representativeRateDate(month, today)));
   }
-  res.json(result);
+  res.json(paidInUsd(months, ars, usd, rates));
 }));
 
 statsRouter.get("/top-merchants", asyncHandler(async (req, res) => {
   const limit = Math.min(50, Math.max(1, Number(req.query.limit ?? 10)));
   const rows = await TransactionModel.aggregate([
     { $match: baseMatch(req.query as Record<string, unknown>, userIdOf(req)) },
-    { $group: { _id: "$merchant", total: { $sum: "$amount" }, count: { $sum: 1 } } },
+    { $group: { _id: "$merchant", total: { $sum: signedAmountOf() }, count: { $sum: 1 } } },
     { $project: { _id: 0, merchant: "$_id", total: 1, count: 1 } },
     { $sort: { total: -1 } },
     { $limit: limit },
@@ -196,7 +220,7 @@ statsRouter.get("/summary", asyncHandler(async (req, res) => {
   const userId = userIdOf(req);
   const [agg] = await TransactionModel.aggregate([
     { $match: baseMatch(q, userId) },
-    { $group: { _id: null, totalPurchases: { $sum: "$amount" }, transactionCount: { $sum: 1 } } },
+    { $group: { _id: null, totalPurchases: { $sum: signedAmountOf() }, transactionCount: { $sum: 1 } } },
   ]);
   const cardLabel = q.cardLabel;
   const installmentTxs = await latestStatementInstallmentTxs(q, userId);

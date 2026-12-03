@@ -57,16 +57,16 @@ describe("stats", () => {
     expect(res.body).toEqual([{ month: "2026-05", total: 2000, count: 2 }]);
   });
 
-  it("monthly-usd suma el saldo a pagar de los resúmenes por mes de consumo, en USD", async () => {
+  it("monthly-usd suma el saldo a pagar de los resúmenes por mes de vencimiento, en USD", async () => {
     vi.mocked(fetchOficialRate).mockResolvedValue(1000);
     const res = await auth.api.get("/api/stats/monthly-usd?currency=ARS");
-    expect(res.body).toEqual([{ month: "2026-06", totalArs: 6000, rate: 1000, totalUsd: 6 }]);
+    expect(res.body).toEqual([{ month: "2026-07", totalArs: 6000, rate: 1000, totalUsd: 6 }]);
   });
 
   it("monthly-usd deja totalUsd null si no hay cotización", async () => {
     vi.mocked(fetchOficialRate).mockResolvedValue(null);
     const res = await auth.api.get("/api/stats/monthly-usd?currency=ARS");
-    expect(res.body).toEqual([{ month: "2026-06", totalArs: 6000, rate: null, totalUsd: null }]);
+    expect(res.body).toEqual([{ month: "2026-07", totalArs: 6000, rate: null, totalUsd: null }]);
   });
 
   it("top-merchants ordena por gasto", async () => {
@@ -332,12 +332,12 @@ describe("stats", () => {
     expect(withoutYear.body.futureInstallmentTotal).toBe(3900);
   });
 
-  it("monthly-usd con Mes filtra por mes de consumo, no por fecha de cierre", async () => {
+  it("monthly-usd con Mes filtra por mes de vencimiento", async () => {
     vi.mocked(fetchOficialRate).mockResolvedValue(1000);
-    const june = await auth.api.get("/api/stats/monthly-usd?currency=ARS&from=2026-06-01&to=2026-06-30&year=2026");
-    expect(june.body).toEqual([{ month: "2026-06", totalArs: 6000, rate: 1000, totalUsd: 6 }]);
     const july = await auth.api.get("/api/stats/monthly-usd?currency=ARS&from=2026-07-01&to=2026-07-31&year=2026");
-    expect(july.body).toEqual([]);
+    expect(july.body).toEqual([{ month: "2026-07", totalArs: 6000, rate: 1000, totalUsd: 6 }]);
+    const june = await auth.api.get("/api/stats/monthly-usd?currency=ARS&from=2026-06-01&to=2026-06-30&year=2026");
+    expect(june.body).toEqual([]);
   });
 
   it("monthly-usd con year excluye meses de otros años sin pedir cotización", async () => {
@@ -346,6 +346,91 @@ describe("stats", () => {
     const res = await auth.api.get("/api/stats/monthly-usd?currency=ARS&year=2025");
     expect(res.body).toEqual([]);
     expect(fetchOficialRate).not.toHaveBeenCalled();
+  });
+});
+
+describe("paid-monthly", () => {
+  const addVisaStatement = () => StatementModel.create({
+    userId: auth.userId,
+    issuer: "visa_signature", cardLabel: "VISA1", last4: null, closingDate: new Date("2026-07-27"), dueDate: new Date("2026-08-05"),
+    totals: { totalConsumos: { ars: 1000, usd: 20 }, saldoActual: { ars: 1000, usd: 20 },
+      pagoMinimo: { ars: 0, usd: 0 }, saldoAnterior: { ars: 0, usd: 0 } },
+    sourceFileName: "visa.pdf", sourceHash: "h-visa", pageCount: 1, parserVersion: "1.0.0",
+    needsReview: false, reconciliation: { ok: true, entries: [] },
+  });
+
+  it("suma el saldo a pagar de cada resumen en el mes en que vence", async () => {
+    await addVisaStatement();
+    const res = await auth.api.get("/api/stats/paid-monthly?currency=ARS");
+    expect(res.body).toEqual([{ month: "2026-07", total: 6000, count: 1 }, { month: "2026-08", total: 1000, count: 1 }]);
+  });
+
+  it("en dólares suma solo el saldo en dólares", async () => {
+    await addVisaStatement();
+    const res = await auth.api.get("/api/stats/paid-monthly?currency=USD");
+    expect(res.body).toEqual([{ month: "2026-08", total: 20, count: 1 }]);
+  });
+
+  it("monthly-usd usa los mismos meses y le suma el saldo en dólares", async () => {
+    vi.mocked(fetchOficialRate).mockResolvedValue(1000);
+    await addVisaStatement();
+    const res = await auth.api.get("/api/stats/monthly-usd?currency=ARS");
+    expect(res.body).toEqual([
+      { month: "2026-07", totalArs: 6000, rate: 1000, totalUsd: 6 },
+      { month: "2026-08", totalArs: 1000, rate: 1000, totalUsd: 21 },
+    ]);
+  });
+
+  it("respeta la tarjeta, el año y el mes elegidos", async () => {
+    await addVisaStatement();
+    const card = await auth.api.get("/api/stats/paid-monthly?currency=ARS&cardLabel=VISA1");
+    expect(card.body.map((stat: { month: string }) => stat.month)).toEqual(["2026-08"]);
+    const month = await auth.api.get("/api/stats/paid-monthly?currency=ARS&from=2026-07-01&to=2026-07-31");
+    expect(month.body.map((stat: { month: string }) => stat.month)).toEqual(["2026-07"]);
+    const year = await auth.api.get("/api/stats/paid-monthly?currency=ARS&year=2025");
+    expect(year.body).toEqual([]);
+  });
+});
+
+describe("anulaciones de compras", () => {
+  const addCancellation = async () => {
+    const s = await StatementModel.findOne({ userId: auth.userId });
+    await TransactionModel.create({
+      userId: auth.userId,
+      statementId: s!._id, issuer: "icbc", cardLabel: "ICBC", date: new Date("2026-05-20"), descriptionRaw: "MERCADOLIBRE 400,00-",
+      merchant: "MERCADOLIBRE", category: "Compras", categorySource: "rule", amount: 400, currency: "ARS",
+      direction: "credit", type: "purchase", isInstallment: false, comprobante: "9", fingerprint: "f-anulacion",
+    });
+  };
+
+  beforeEach(async () => {
+    vi.mocked(fetchOficialRate).mockResolvedValue(null);
+    await addCancellation();
+  });
+
+  it("monthly la resta del mes", async () => {
+    const res = await auth.api.get("/api/stats/monthly?currency=ARS");
+    expect(res.body).toEqual([{ month: "2026-05", total: 1600, count: 3 }]);
+  });
+
+  it("by-category la resta de su categoría", async () => {
+    const res = await auth.api.get("/api/stats/by-category?currency=ARS");
+    expect(res.body.find((c: { category: string }) => c.category === "Compras").total).toBe(1100);
+  });
+
+  it("last-statement/by-category la resta de su categoría", async () => {
+    const res = await auth.api.get("/api/stats/last-statement/by-category?currency=ARS");
+    expect(res.body.find((c: { category: string }) => c.category === "Compras").total).toBe(1100);
+  });
+
+  it("top-merchants la resta del comercio", async () => {
+    const res = await auth.api.get("/api/stats/top-merchants?currency=ARS&limit=5");
+    expect(res.body.find((m: { merchant: string }) => m.merchant === "MERCADOLIBRE").total).toBe(1100);
+  });
+
+  it("summary la resta del total de compras", async () => {
+    const res = await auth.api.get("/api/stats/summary?currency=ARS");
+    expect(res.body.totalPurchases).toBe(1600);
   });
 });
 

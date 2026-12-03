@@ -113,6 +113,9 @@ export function useByCategoryLastStatement(f: StatFilters) {
 export function useMonthly(f: StatFilters) {
   return useQuery({ queryKey: ["monthly", f], queryFn: () => apiFetch<MonthlyStat[]>(`/stats/monthly${qs(f)}`) });
 }
+export function usePaidMonthly(f: StatFilters) {
+  return useQuery({ queryKey: ["paid-monthly", f], queryFn: () => apiFetch<MonthlyStat[]>(`/stats/paid-monthly${qs(f)}`) });
+}
 export function useTopMerchants(f: StatFilters & { limit?: number }) {
   return useQuery({ queryKey: ["top-merchants", f], queryFn: () => apiFetch<MerchantStat[]>(`/stats/top-merchants${qs(f)}`) });
 }

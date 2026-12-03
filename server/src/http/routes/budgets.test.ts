@@ -155,6 +155,7 @@ interface TxSeed {
   currency?: "ARS" | "USD";
   type?: string;
   cardLabel?: string;
+  direction?: "debit" | "credit";
 }
 
 interface CategoryTotal {
@@ -183,7 +184,7 @@ const seedTransactions = async (rows: TxSeed[]) => {
     statementId: statement._id, issuer: "visa_signature", cardLabel: row.cardLabel ?? "Visa ****1234",
     date: new Date(row.date), descriptionRaw: `COMERCIO ${index}`, merchant: `COMERCIO ${index}`,
     category: row.category, categorySource: "rule", amount: row.amount, currency: row.currency ?? "ARS",
-    direction: "debit", type: row.type ?? "purchase", isInstallment: false, fingerprint: `f${index}`,
+    direction: row.direction ?? "debit", type: row.type ?? "purchase", isInstallment: false, fingerprint: `f${index}`,
   }))));
 };
 
@@ -210,6 +211,15 @@ describe("GET /api/budgets/spending", () => {
       { month: "2026-09", category: "Ropa", total: 10, count: 1 },
       { month: "2026-10", category: "Comida", total: 20, count: 1 },
     ]);
+  });
+
+  it("una anulación resta del gasto de su categoría", async () => {
+    await seedTransactions([
+      { date: "2026-09-01", category: "Comida", amount: 100 },
+      { date: "2026-09-15", category: "Comida", amount: 40, direction: "credit" },
+    ]);
+    const response = await auth.api.get("/api/budgets/spending");
+    expect(response.body.gastos).toEqual([{ month: "2026-09", category: "Comida", total: 60, count: 2 }]);
   });
 
   it("con year solo trae los meses de esos años", async () => {
