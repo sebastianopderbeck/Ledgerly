@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   mortgageCouponDtoSchema, creditSummaryDtoSchema, importResultUnionSchema, inflationRateDtoSchema,
-  importedFileKindSchema, tradingDtoSchema,
+  importedFileKindSchema, tradingDtoSchema, tradingFlowsDtoSchema,
 } from "./dtos.js";
 
 describe("mortgageCouponDtoSchema", () => {
@@ -643,5 +643,16 @@ describe("contratos de Trading", () => {
 
   it("suma trading a los tipos de archivo importado", () => {
     expect(importedFileKindSchema.options).toEqual(["statement", "coupon", "auto", "payslip", "trading"]);
+  });
+});
+
+describe("tradingFlowsDtoSchema", () => {
+  it("acepta el neto en pesos de cada mes", () => {
+    const dto = { porMes: [{ mes: "2026-02", ars: 1_000_000 }, { mes: "2026-04", ars: -1_440_000 }] };
+    expect(tradingFlowsDtoSchema.parse(dto)).toEqual(dto);
+  });
+
+  it("rechaza un mes sin monto", () => {
+    expect(tradingFlowsDtoSchema.safeParse({ porMes: [{ mes: "2026-02" }] }).success).toBe(false);
   });
 });

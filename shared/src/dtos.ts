@@ -347,6 +347,10 @@ export const tradingDtoSchema = z.object({
   avisos: z.object({ desconocidos: z.number().int() }),
 });
 
+export const monthlyArsSchema = z.object({ mes: z.string(), ars: z.number() });
+
+export const tradingFlowsDtoSchema = z.object({ porMes: z.array(monthlyArsSchema) });
+
 export const tradingImportResultSchema = z.object({
   kind: z.literal("trading"),
   status: z.enum(["imported", "duplicate"]),
@@ -601,7 +605,7 @@ export const investmentBridgeSchema = z.object({
   ganancia: moneySchema,
   rendimiento: z.object({ ars: z.number().nullable(), usd: z.number().nullable() }),
   sinValuar: moneySchema,
-  aportesPorMes: z.array(z.object({ mes: z.string(), ars: z.number() })),
+  aportesPorMes: z.array(monthlyArsSchema),
   avisos: z.array(investmentWarningSchema),
 });
 
@@ -825,6 +829,8 @@ export type TradeDTO = z.infer<typeof tradeDtoSchema>;
 export type TradingCoinDTO = z.infer<typeof tradingCoinDtoSchema>;
 export type TradingDTO = z.infer<typeof tradingDtoSchema>;
 export type TradingImportResultDTO = z.infer<typeof tradingImportResultSchema>;
+export type MonthlyArsDTO = z.infer<typeof monthlyArsSchema>;
+export type TradingFlowsDTO = z.infer<typeof tradingFlowsDtoSchema>;
 export type ImportedFileKind = z.infer<typeof importedFileKindSchema>;
 export type ImportedFileDTO = z.infer<typeof importedFileDtoSchema>;
 export type AutoConceptDTO = z.infer<typeof autoConceptSchema>;
