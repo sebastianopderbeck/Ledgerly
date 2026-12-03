@@ -3,6 +3,7 @@ import type { FilterQuery, Types } from "mongoose";
 import { userIdOf } from "../../auth/requireUser.js";
 import { asyncHandler } from "../errors.js";
 import { StatementModel, TransactionModel, type TransactionDoc, type StatementDoc } from "../../db/models.js";
+import { signedAmountOf } from "../../db/signedAmount.js";
 import { computeFutureInstallments, computeFutureInstallmentsDetail, remainingInstallmentDebt } from "../../stats/futureInstallments.js";
 import { representativeRateDate, consumptionMonth } from "../../stats/monthlyUsd.js";
 import { latestStatementIdsPerIssuer } from "../../stats/lastStatement.js";
@@ -76,7 +77,7 @@ export const statsRouter = Router();
 statsRouter.get("/by-category", asyncHandler(async (req, res) => {
   const rows = await TransactionModel.aggregate([
     { $match: baseMatch(req.query as Record<string, unknown>, userIdOf(req)) },
-    { $group: { _id: "$category", total: { $sum: "$amount" }, count: { $sum: 1 } } },
+    { $group: { _id: "$category", total: { $sum: signedAmountOf() }, count: { $sum: 1 } } },
     { $project: { _id: 0, category: "$_id", total: 1, count: 1 } },
     { $sort: { total: -1 } },
   ]);
@@ -109,7 +110,7 @@ statsRouter.get("/last-statement/by-category", asyncHandler(async (req, res) => 
     : { $cond: [{ $eq: ["$currency", "USD"] }, { $multiply: ["$amount", usdToArs] }, "$amount"] };
   const rows = await TransactionModel.aggregate([
     { $match: { userId, type: "purchase", currency: { $in: currencies }, statementId: { $in: ids } } },
-    { $group: { _id: "$category", total: { $sum: amountInCurrency }, count: { $sum: 1 } } },
+    { $group: { _id: "$category", total: { $sum: signedAmountOf(amountInCurrency) }, count: { $sum: 1 } } },
     { $project: { _id: 0, category: "$_id", total: 1, count: 1 } },
     { $sort: { total: -1 } },
   ]);
@@ -119,7 +120,7 @@ statsRouter.get("/last-statement/by-category", asyncHandler(async (req, res) => 
 statsRouter.get("/monthly", asyncHandler(async (req, res) => {
   const rows = await TransactionModel.aggregate([
     { $match: baseMatch(req.query as Record<string, unknown>, userIdOf(req)) },
-    { $group: { _id: { $dateToString: { format: "%Y-%m", date: "$date" } }, total: { $sum: "$amount" }, count: { $sum: 1 } } },
+    { $group: { _id: { $dateToString: { format: "%Y-%m", date: "$date" } }, total: { $sum: signedAmountOf() }, count: { $sum: 1 } } },
     { $project: { _id: 0, month: "$_id", total: 1, count: 1 } },
     { $sort: { month: 1 } },
   ]);
@@ -157,7 +158,7 @@ statsRouter.get("/top-merchants", asyncHandler(async (req, res) => {
   const limit = Math.min(50, Math.max(1, Number(req.query.limit ?? 10)));
   const rows = await TransactionModel.aggregate([
     { $match: baseMatch(req.query as Record<string, unknown>, userIdOf(req)) },
-    { $group: { _id: "$merchant", total: { $sum: "$amount" }, count: { $sum: 1 } } },
+    { $group: { _id: "$merchant", total: { $sum: signedAmountOf() }, count: { $sum: 1 } } },
     { $project: { _id: 0, merchant: "$_id", total: 1, count: 1 } },
     { $sort: { total: -1 } },
     { $limit: limit },
@@ -196,7 +197,7 @@ statsRouter.get("/summary", asyncHandler(async (req, res) => {
   const userId = userIdOf(req);
   const [agg] = await TransactionModel.aggregate([
     { $match: baseMatch(q, userId) },
-    { $group: { _id: null, totalPurchases: { $sum: "$amount" }, transactionCount: { $sum: 1 } } },
+    { $group: { _id: null, totalPurchases: { $sum: signedAmountOf() }, transactionCount: { $sum: 1 } } },
   ]);
   const cardLabel = q.cardLabel;
   const installmentTxs = await latestStatementInstallmentTxs(q, userId);

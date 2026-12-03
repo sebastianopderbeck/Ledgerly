@@ -349,6 +349,48 @@ describe("stats", () => {
   });
 });
 
+describe("anulaciones de compras", () => {
+  const addCancellation = async () => {
+    const s = await StatementModel.findOne({ userId: auth.userId });
+    await TransactionModel.create({
+      userId: auth.userId,
+      statementId: s!._id, issuer: "icbc", cardLabel: "ICBC", date: new Date("2026-05-20"), descriptionRaw: "MERCADOLIBRE 400,00-",
+      merchant: "MERCADOLIBRE", category: "Compras", categorySource: "rule", amount: 400, currency: "ARS",
+      direction: "credit", type: "purchase", isInstallment: false, comprobante: "9", fingerprint: "f-anulacion",
+    });
+  };
+
+  beforeEach(async () => {
+    vi.mocked(fetchOficialRate).mockResolvedValue(null);
+    await addCancellation();
+  });
+
+  it("monthly la resta del mes", async () => {
+    const res = await auth.api.get("/api/stats/monthly?currency=ARS");
+    expect(res.body).toEqual([{ month: "2026-05", total: 1600, count: 3 }]);
+  });
+
+  it("by-category la resta de su categoría", async () => {
+    const res = await auth.api.get("/api/stats/by-category?currency=ARS");
+    expect(res.body.find((c: { category: string }) => c.category === "Compras").total).toBe(1100);
+  });
+
+  it("last-statement/by-category la resta de su categoría", async () => {
+    const res = await auth.api.get("/api/stats/last-statement/by-category?currency=ARS");
+    expect(res.body.find((c: { category: string }) => c.category === "Compras").total).toBe(1100);
+  });
+
+  it("top-merchants la resta del comercio", async () => {
+    const res = await auth.api.get("/api/stats/top-merchants?currency=ARS&limit=5");
+    expect(res.body.find((m: { merchant: string }) => m.merchant === "MERCADOLIBRE").total).toBe(1100);
+  });
+
+  it("summary la resta del total de compras", async () => {
+    const res = await auth.api.get("/api/stats/summary?currency=ARS");
+    expect(res.body.totalPurchases).toBe(1600);
+  });
+});
+
 describe("installment-purchases", () => {
   const createStatement = (overrides: Record<string, unknown>) => StatementModel.create({
     userId: auth.userId,

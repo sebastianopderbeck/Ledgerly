@@ -5,6 +5,7 @@ import { HttpError, asyncHandler } from "../errors.js";
 import {
   BudgetModel, InflationRateModel, StatementModel, TransactionModel, type TransactionDoc,
 } from "../../db/models.js";
+import { signedAmountOf } from "../../db/signedAmount.js";
 import { toBudgetDTO } from "../mappers.js";
 import { parseYears, yearDateRanges } from "../yearFilter.js";
 import { lastClosedMonth } from "../../stats/closedMonth.js";
@@ -43,7 +44,7 @@ const spendingByMonthAndCategory = (match: FilterQuery<TransactionDoc>) =>
     {
       $group: {
         _id: { month: { $dateToString: { format: "%Y-%m", date: "$date" } }, category: "$category" },
-        total: { $sum: "$amount" },
+        total: { $sum: signedAmountOf() },
         count: { $sum: 1 },
       },
     },
