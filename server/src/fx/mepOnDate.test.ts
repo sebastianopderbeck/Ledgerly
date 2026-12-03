@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import { createMepResolver, MEP_FRESHNESS_DAYS } from "./mepOnDate.js";
+import { createMepResolver, MEP_FRESHNESS_DAYS, mepOnDates } from "./mepOnDate.js";
 
 const serie = [{ fecha: "2026-11-25", valor: 1600 }, { fecha: "2026-11-28", valor: 1650 }];
 
@@ -24,5 +24,13 @@ describe("createMepResolver", () => {
 
   it("sin serie ni respuesta devuelve null", async () => {
     expect(await createMepResolver([], vi.fn().mockResolvedValue(null))("2026-12-01")).toBeNull();
+  });
+});
+
+describe("mepOnDates", () => {
+  it("arma el MEP de cada fecha y deja afuera las que no tienen cotización", async () => {
+    const resolve = createMepResolver(serie, vi.fn().mockResolvedValue(null));
+    const mep = await mepOnDates(resolve, ["2026-11-26", "2026-12-01", "2026-12-20"]);
+    expect([...mep.entries()]).toEqual([["2026-11-26", 1600], ["2026-12-01", 1650]]);
   });
 });

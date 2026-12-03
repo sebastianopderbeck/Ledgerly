@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useState } from "react";
-import type { Currency, InvestmentsDTO, ManualAssetDTO } from "@ledgerly/shared";
-import { useCashFlow, useInflation, useInvestments } from "../api/hooks.js";
+import type { Currency, InvestmentsDTO, ManualAssetDTO, MonthlyArsDTO } from "@ledgerly/shared";
+import { useCashFlow, useInflation, useInvestments, useTradingFlows } from "../api/hooks.js";
 import { useGlobalFilters } from "../filters/useGlobalFilters.js";
 import {
   bridgeSteps, fundingSummary, investmentPeriod, investmentYears, periodInflation, yearStartOf, type BridgeStep,
@@ -34,6 +34,7 @@ export interface InvestmentsPageState {
 }
 
 const NO_ASSETS: ManualAssetDTO[] = [];
+const NO_FLOWS: MonthlyArsDTO[] = [];
 const CLOSED_VALUE: ValueSheetTarget = { open: false, assetId: undefined };
 
 export const useInvestmentsPage = (): InvestmentsPageState => {
@@ -42,14 +43,17 @@ export const useInvestmentsPage = (): InvestmentsPageState => {
   const period = useMemo(() => investmentPeriod(yearSelection, today), [yearSelection, today]);
   const { data, isLoading, error } = useInvestments(period);
   const { data: cashFlow } = useCashFlow();
+  const { data: tradingFlows } = useTradingFlows();
   const { data: inflation } = useInflation();
   const [movementOpen, setMovementOpen] = useState(false);
   const [valueTarget, setValueTarget] = useState<ValueSheetTarget>(CLOSED_VALUE);
 
   const assets = data?.activos ?? NO_ASSETS;
   const funding = useMemo(
-    () => (data ? fundingSummary(cashFlow?.meses ?? [], data.desde, data.hasta, data.total.aportesPorMes) : null),
-    [data, cashFlow],
+    () => (data
+      ? fundingSummary(cashFlow?.meses ?? [], data.desde, data.hasta, data.total.aportesPorMes, tradingFlows?.porMes ?? NO_FLOWS)
+      : null),
+    [data, cashFlow, tradingFlows],
   );
   const steps = useMemo(() => (data ? bridgeSteps(data.total, currency) : []), [data, currency]);
   const inflacion = data && inflation ? periodInflation(inflation, data.desde, data.hasta) : null;

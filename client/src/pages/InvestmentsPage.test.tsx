@@ -35,6 +35,7 @@ const MONTH: CashFlowMonthDTO = {
 };
 
 let investmentsReply: StubReply;
+let tradingFlowsReply: StubReply;
 
 const respond = ({ status, body }: StubReply): Response =>
   new Response(body === undefined ? null : JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
@@ -42,6 +43,7 @@ const respond = ({ status, body }: StubReply): Response =>
 const replyFor = (url: string): StubReply => {
   if (url.startsWith("/api/net-worth/investments")) return investmentsReply;
   if (url === "/api/cash-flow") return { status: 200, body: { mesActual: "2026-12", meses: [MONTH] } };
+  if (url === "/api/trading/flows") return tradingFlowsReply;
   if (url === "/api/inflation") return { status: 200, body: [{ periodo: "2026-06", variacionMensual: 2 }] };
   return { status: 404, body: { error: "No encontrado" } };
 };
@@ -50,6 +52,7 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date(`${TODAY}T12:00:00`));
   investmentsReply = { status: 200, body: INVESTMENTS };
+  tradingFlowsReply = { status: 200, body: { porMes: [] } };
   vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) =>
     respond(init?.method && init.method !== "GET" ? { status: 201, body: BONOS } : replyFor(url))));
 });
@@ -77,6 +80,13 @@ describe("InvestmentsPage", () => {
     expect(screen.getByText("De dónde salió la plata para invertir")).toBeInTheDocument();
     expect(within(screen.getByRole("table")).getByText("Cripto")).toBeInTheDocument();
     expect(screen.getByText(/Valuado con dólar MEP/)).toHaveTextContent("al 2026-11-30");
+  });
+
+  it("suma al flujo lo que volvió del trading", async () => {
+    tradingFlowsReply = { status: 200, body: { porMes: [{ mes: "2026-06", ars: -700_000 }] } };
+    renderPage();
+    expect(await screen.findByText("Volvió del trading")).toBeInTheDocument();
+    expect(screen.getByText("A la cartera")).toBeInTheDocument();
   });
 
   it("pide el período del año elegido o todo hasta hoy", async () => {

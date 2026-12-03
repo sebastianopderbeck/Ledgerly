@@ -9,8 +9,8 @@ import { InvestmentFundingCard } from "./InvestmentFundingCard.js";
 afterEach(cleanup);
 
 const SUMMARY: FundingSummary = {
-  ingresos: 5_800, tarjetas: 2_000, hipoteca: 1_200, otros: 800, libre: 1_800, invertido: 900, porcentaje: 0.5,
-  sinInvertir: 900, excedente: 0, meses: 2,
+  ingresos: 5_800, tarjetas: 2_000, hipoteca: 1_200, otros: 800, volvioDelTrading: 0, libre: 1_800, cartera: 900,
+  trading: 0, invertido: 900, porcentaje: 0.5, sinInvertir: 900, excedente: 0, meses: 2,
   notas: ["Sin octubre 2026: falta resumen Visa y recibo de sueldo", "Sin diciembre 2026: todavía no cerró"],
 };
 
@@ -25,6 +25,21 @@ describe("InvestmentFundingCard", () => {
     expect(screen.getByText("Invertiste 50,0% de lo que te quedó libre")).toBeInTheDocument();
     expect(screen.getByText("A la cartera")).toBeInTheDocument();
     SUMMARY.notas.forEach((nota) => expect(screen.getByText(nota)).toBeInTheDocument());
+  });
+
+  it("muestra el trading como otra parte de lo invertido", () => {
+    renderWithProviders(<InvestmentFundingCard summary={{ ...SUMMARY, trading: 300, invertido: 1_200, porcentaje: 1_200 / 1_800, sinInvertir: 600 }} />);
+    expect(screen.getByText("Invertiste 66,7% de lo que te quedó libre")).toBeInTheDocument();
+    expect(screen.getByText("A la cartera")).toBeInTheDocument();
+    expect(screen.getByText("Al trading")).toBeInTheDocument();
+    expect(screen.queryByText("Volvió del trading")).not.toBeInTheDocument();
+  });
+
+  it("si sacaste más del trading de lo que pusiste lo suma antes de lo libre", () => {
+    renderWithProviders(<InvestmentFundingCard summary={{ ...SUMMARY, volvioDelTrading: 600, libre: 2_400, porcentaje: 900 / 2_400, sinInvertir: 1_500 }} />);
+    expect(screen.getByText("Volvió del trading")).toBeInTheDocument();
+    expect(screen.getByText(shown(`+ ${formatMoney(600, "ARS")}`))).toBeInTheDocument();
+    expect(screen.queryByText("Al trading")).not.toBeInTheDocument();
   });
 
   it("si se aportó más de lo libre lo explica en vez de la barra", () => {
