@@ -349,6 +349,39 @@ describe("stats", () => {
   });
 });
 
+describe("paid-monthly", () => {
+  const addVisaStatement = () => StatementModel.create({
+    userId: auth.userId,
+    issuer: "visa_signature", cardLabel: "VISA1", last4: null, closingDate: new Date("2026-07-27"), dueDate: new Date("2026-08-05"),
+    totals: { totalConsumos: { ars: 1000, usd: 20 }, saldoActual: { ars: 1000, usd: 20 },
+      pagoMinimo: { ars: 0, usd: 0 }, saldoAnterior: { ars: 0, usd: 0 } },
+    sourceFileName: "visa.pdf", sourceHash: "h-visa", pageCount: 1, parserVersion: "1.0.0",
+    needsReview: false, reconciliation: { ok: true, entries: [] },
+  });
+
+  it("suma el saldo a pagar de cada resumen en el mes en que vence", async () => {
+    await addVisaStatement();
+    const res = await auth.api.get("/api/stats/paid-monthly?currency=ARS");
+    expect(res.body).toEqual([{ month: "2026-07", total: 6000, count: 1 }, { month: "2026-08", total: 1000, count: 1 }]);
+  });
+
+  it("en dólares suma solo el saldo en dólares", async () => {
+    await addVisaStatement();
+    const res = await auth.api.get("/api/stats/paid-monthly?currency=USD");
+    expect(res.body).toEqual([{ month: "2026-08", total: 20, count: 1 }]);
+  });
+
+  it("respeta la tarjeta, el año y el mes elegidos", async () => {
+    await addVisaStatement();
+    const card = await auth.api.get("/api/stats/paid-monthly?currency=ARS&cardLabel=VISA1");
+    expect(card.body.map((stat: { month: string }) => stat.month)).toEqual(["2026-08"]);
+    const month = await auth.api.get("/api/stats/paid-monthly?currency=ARS&from=2026-07-01&to=2026-07-31");
+    expect(month.body.map((stat: { month: string }) => stat.month)).toEqual(["2026-07"]);
+    const year = await auth.api.get("/api/stats/paid-monthly?currency=ARS&year=2025");
+    expect(year.body).toEqual([]);
+  });
+});
+
 describe("anulaciones de compras", () => {
   const addCancellation = async () => {
     const s = await StatementModel.findOne({ userId: auth.userId });
