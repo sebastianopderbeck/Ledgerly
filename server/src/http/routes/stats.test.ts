@@ -57,16 +57,16 @@ describe("stats", () => {
     expect(res.body).toEqual([{ month: "2026-05", total: 2000, count: 2 }]);
   });
 
-  it("monthly-usd suma el saldo a pagar de los resúmenes por mes de consumo, en USD", async () => {
+  it("monthly-usd suma el saldo a pagar de los resúmenes por mes de vencimiento, en USD", async () => {
     vi.mocked(fetchOficialRate).mockResolvedValue(1000);
     const res = await auth.api.get("/api/stats/monthly-usd?currency=ARS");
-    expect(res.body).toEqual([{ month: "2026-06", totalArs: 6000, rate: 1000, totalUsd: 6 }]);
+    expect(res.body).toEqual([{ month: "2026-07", totalArs: 6000, rate: 1000, totalUsd: 6 }]);
   });
 
   it("monthly-usd deja totalUsd null si no hay cotización", async () => {
     vi.mocked(fetchOficialRate).mockResolvedValue(null);
     const res = await auth.api.get("/api/stats/monthly-usd?currency=ARS");
-    expect(res.body).toEqual([{ month: "2026-06", totalArs: 6000, rate: null, totalUsd: null }]);
+    expect(res.body).toEqual([{ month: "2026-07", totalArs: 6000, rate: null, totalUsd: null }]);
   });
 
   it("top-merchants ordena por gasto", async () => {
@@ -332,12 +332,12 @@ describe("stats", () => {
     expect(withoutYear.body.futureInstallmentTotal).toBe(3900);
   });
 
-  it("monthly-usd con Mes filtra por mes de consumo, no por fecha de cierre", async () => {
+  it("monthly-usd con Mes filtra por mes de vencimiento", async () => {
     vi.mocked(fetchOficialRate).mockResolvedValue(1000);
-    const june = await auth.api.get("/api/stats/monthly-usd?currency=ARS&from=2026-06-01&to=2026-06-30&year=2026");
-    expect(june.body).toEqual([{ month: "2026-06", totalArs: 6000, rate: 1000, totalUsd: 6 }]);
     const july = await auth.api.get("/api/stats/monthly-usd?currency=ARS&from=2026-07-01&to=2026-07-31&year=2026");
-    expect(july.body).toEqual([]);
+    expect(july.body).toEqual([{ month: "2026-07", totalArs: 6000, rate: 1000, totalUsd: 6 }]);
+    const june = await auth.api.get("/api/stats/monthly-usd?currency=ARS&from=2026-06-01&to=2026-06-30&year=2026");
+    expect(june.body).toEqual([]);
   });
 
   it("monthly-usd con year excluye meses de otros años sin pedir cotización", async () => {
@@ -369,6 +369,16 @@ describe("paid-monthly", () => {
     await addVisaStatement();
     const res = await auth.api.get("/api/stats/paid-monthly?currency=USD");
     expect(res.body).toEqual([{ month: "2026-08", total: 20, count: 1 }]);
+  });
+
+  it("monthly-usd usa los mismos meses y le suma el saldo en dólares", async () => {
+    vi.mocked(fetchOficialRate).mockResolvedValue(1000);
+    await addVisaStatement();
+    const res = await auth.api.get("/api/stats/monthly-usd?currency=ARS");
+    expect(res.body).toEqual([
+      { month: "2026-07", totalArs: 6000, rate: 1000, totalUsd: 6 },
+      { month: "2026-08", totalArs: 1000, rate: 1000, totalUsd: 21 },
+    ]);
   });
 
   it("respeta la tarjeta, el año y el mes elegidos", async () => {

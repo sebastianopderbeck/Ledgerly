@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { paidByMonth, type PaidStatement } from "./paidByMonth.js";
+import { paidByMonth, paidInUsd, paidMonths, type PaidStatement } from "./paidByMonth.js";
 
 const statement = (patch: Partial<PaidStatement>): PaidStatement => ({
   issuer: "icbc",
@@ -48,5 +48,30 @@ describe("paidByMonth", () => {
 
   it("deja afuera los resúmenes sin cierre ni vencimiento", () => {
     expect(paidByMonth([statement({ closingDate: null, dueDate: null })], "ARS")).toEqual([]);
+  });
+});
+
+describe("paidMonths", () => {
+  it("junta los meses de pesos y de dólares, ordenados y sin repetir", () => {
+    const ars = [{ month: "2026-04", total: 1, count: 1 }, { month: "2026-05", total: 1, count: 1 }];
+    const usd = [{ month: "2026-03", total: 1, count: 1 }, { month: "2026-05", total: 1, count: 1 }];
+    expect(paidMonths(ars, usd)).toEqual(["2026-03", "2026-04", "2026-05"]);
+  });
+});
+
+describe("paidInUsd", () => {
+  const ars = [{ month: "2026-04", total: 90_000, count: 2 }];
+  const usd = [{ month: "2026-04", total: 12.5, count: 1 }, { month: "2026-05", total: 30, count: 1 }];
+
+  it("pasa los pesos al oficial del mes y les suma los dólares", () => {
+    const rates = new Map([["2026-04", 1_200], ["2026-05", 1_250]]);
+    expect(paidInUsd(["2026-04", "2026-05"], ars, usd, rates)).toEqual([
+      { month: "2026-04", totalArs: 90_000, rate: 1_200, totalUsd: 87.5 },
+      { month: "2026-05", totalArs: 0, rate: 1_250, totalUsd: 30 },
+    ]);
+  });
+
+  it("sin cotización no inventa el total en dólares", () => {
+    expect(paidInUsd(["2026-04"], ars, usd, new Map())).toEqual([{ month: "2026-04", totalArs: 90_000, rate: null, totalUsd: null }]);
   });
 });

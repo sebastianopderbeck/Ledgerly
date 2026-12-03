@@ -5,13 +5,13 @@ import { asyncHandler } from "../errors.js";
 import { StatementModel, TransactionModel, type TransactionDoc, type StatementDoc } from "../../db/models.js";
 import { signedAmountOf } from "../../db/signedAmount.js";
 import { computeFutureInstallments, computeFutureInstallmentsDetail, remainingInstallmentDebt } from "../../stats/futureInstallments.js";
-import { representativeRateDate, consumptionMonth } from "../../stats/monthlyUsd.js";
+import { representativeRateDate } from "../../stats/monthlyUsd.js";
 import { latestStatementIdsPerIssuer } from "../../stats/lastStatement.js";
 import { fetchOficialRate } from "../../fx/dollarRate.js";
 import { buildInstallmentPurchases, type InstallmentOccurrence } from "../../stats/installmentPurchases.js";
 import { statementDueDate } from "../../stats/statementDueDate.js";
-import { paidByMonth } from "../../stats/paidByMonth.js";
-import type { Currency, MonthlyUsdStat } from "@ledgerly/shared";
+import { paidByMonth, paidInUsd, paidMonths, type PaidStatement } from "../../stats/paidByMonth.js";
+import type { Currency } from "@ledgerly/shared";
 import { monthInYears, parseYears, yearDateRanges } from "../yearFilter.js";
 
 function baseMatch(q: Record<string, unknown>, userId: Types.ObjectId): FilterQuery<TransactionDoc> {
@@ -137,43 +137,44 @@ const monthRangeOf = (q: Record<string, unknown>): ((month: string) => boolean) 
   return (month) => (fromMonth === null || month >= fromMonth) && (toMonth === null || month <= toMonth);
 };
 
+const paidStatementsOf = (statements: StatementDoc[]): PaidStatement[] => statements.map((statement) => ({
+  issuer: statement.issuer,
+  closingDate: isoDay(statement.closingDate),
+  dueDate: isoDay(statement.dueDate),
+  saldoArs: statement.totals?.saldoActual?.ars ?? 0,
+  saldoUsd: statement.totals?.saldoActual?.usd ?? 0,
+  uploadedAt: (statement as unknown as { uploadedAt: Date }).uploadedAt.toISOString(),
+}));
+
+const loadPaidStatements = async (q: Record<string, unknown>, userId: Types.ObjectId): Promise<PaidStatement[]> =>
+  paidStatementsOf(await StatementModel.find(statementFilterOf(q, userId)).lean());
+
+const monthFilterOf = (q: Record<string, unknown>): ((month: string) => boolean) => {
+  const inMonthRange = monthRangeOf(q);
+  const years = parseYears(q.year);
+  return (month) => monthInYears(month, years) && inMonthRange(month);
+};
+
 statsRouter.get("/paid-monthly", asyncHandler(async (req, res) => {
   const q = req.query as Record<string, unknown>;
   const currency: Currency = q.currency === "USD" ? "USD" : "ARS";
-  const statements = await StatementModel.find(statementFilterOf(q, userIdOf(req))).lean();
-  const inMonthRange = monthRangeOf(q);
-  const years = parseYears(q.year);
-  const paid = paidByMonth(statements.map((statement) => ({
-    issuer: statement.issuer,
-    closingDate: isoDay(statement.closingDate),
-    dueDate: isoDay(statement.dueDate),
-    saldoArs: statement.totals?.saldoActual?.ars ?? 0,
-    saldoUsd: statement.totals?.saldoActual?.usd ?? 0,
-    uploadedAt: (statement as unknown as { uploadedAt: Date }).uploadedAt.toISOString(),
-  })), currency);
-  res.json(paid.filter(({ month }) => monthInYears(month, years) && inMonthRange(month)));
+  const inMonths = monthFilterOf(q);
+  const paid = paidByMonth(await loadPaidStatements(q, userIdOf(req)), currency);
+  res.json(paid.filter(({ month }) => inMonths(month)));
 }));
 
 statsRouter.get("/monthly-usd", asyncHandler(async (req, res) => {
   const q = req.query as Record<string, unknown>;
-  const inMonthRange = monthRangeOf(q);
-  const statements = await StatementModel.find(statementFilterOf(q, userIdOf(req))).lean();
-  const totalArsByMonth = new Map<string, number>();
-  for (const statement of statements) {
-    if (!statement.closingDate) continue;
-    const month = consumptionMonth(statement.closingDate.toISOString().slice(0, 10));
-    totalArsByMonth.set(month, (totalArsByMonth.get(month) ?? 0) + (statement.totals?.saldoActual?.ars ?? 0));
-  }
-  const years = parseYears(q.year);
-  const months = [...totalArsByMonth.keys()].filter((month) => monthInYears(month, years) && inMonthRange(month)).sort();
+  const statements = await loadPaidStatements(q, userIdOf(req));
+  const ars = paidByMonth(statements, "ARS");
+  const usd = paidByMonth(statements, "USD");
+  const months = paidMonths(ars, usd).filter(monthFilterOf(q));
   const today = new Date().toISOString().slice(0, 10);
-  const result: MonthlyUsdStat[] = [];
+  const rates = new Map<string, number | null>();
   for (const month of months) {
-    const totalArs = totalArsByMonth.get(month)!;
-    const rate = await fetchOficialRate(representativeRateDate(month, today));
-    result.push({ month, totalArs, rate, totalUsd: rate ? totalArs / rate : null });
+    rates.set(month, await fetchOficialRate(representativeRateDate(month, today)));
   }
-  res.json(result);
+  res.json(paidInUsd(months, ars, usd, rates));
 }));
 
 statsRouter.get("/top-merchants", asyncHandler(async (req, res) => {
