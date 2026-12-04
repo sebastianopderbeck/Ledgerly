@@ -2,10 +2,12 @@ import type {
   AssetValuationDTO, Currency, InvestmentAlert, InvestmentBridge, InvestmentClass, InvestmentClassBridge,
   InvestmentMovementDTO, InvestmentWarning, InvestmentsDTO, ManualAssetDTO, Money,
 } from "@ledgerly/shared";
+import { isInstrumentAsset } from "@ledgerly/shared";
 import type { SeriePoint } from "../fx/macroSources.js";
 import { daysBetween, monthOf } from "./months.js";
 
 export const VALOR_VIEJO_DIAS = 30;
+export const VALOR_VIEJO_INSTRUMENTO_DIAS = 7;
 
 const CLASS_ORDER: Array<InvestmentClass | null> = ["bonos", "acciones", "cripto", null];
 
@@ -101,13 +103,21 @@ const monthlyOf = (windows: AssetWindow[], mep: Map<string, number>): Investment
   return [...porMes.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([mes, ars]) => ({ mes, ars }));
 };
 
+const staleDateOf = (window: AssetWindow): { fecha: string; limite: number } =>
+  isInstrumentAsset(window.asset)
+    ? { fecha: window.asset.instrumento.ultimoPrecio?.fecha ?? window.hoy.fecha, limite: VALOR_VIEJO_INSTRUMENTO_DIAS }
+    : { fecha: window.hoy.fecha, limite: VALOR_VIEJO_DIAS };
+
 const alertsOf = (window: AssetWindow, hasta: string, mep: Map<string, number>): InvestmentAlert[] => {
   const sinValuar = unvaluedOf([window], mep);
-  const avisos: InvestmentWarning[] = [
-    ...(window.sinValuar.length > 0 ? ["aportes_sin_valor" as const] : []),
-    ...(daysBetween(window.hoy.fecha, hasta) > VALOR_VIEJO_DIAS ? ["valor_viejo" as const] : []),
+  const { fecha, limite } = staleDateOf(window);
+  const alerta = (aviso: InvestmentWarning, hoyFecha: string): InvestmentAlert =>
+    ({ aviso, activoId: window.asset.id, hoyFecha, sinValuar });
+  return [
+    ...(window.sinValuar.length > 0 ? [alerta("aportes_sin_valor", window.hoy.fecha)] : []),
+    ...(daysBetween(fecha, hasta) > limite ? [alerta("valor_viejo", fecha)] : []),
+    ...(isInstrumentAsset(window.asset) && window.asset.instrumento.pendiente ? [alerta("precio_pendiente", window.hoy.fecha)] : []),
   ];
-  return avisos.map((aviso) => ({ aviso, activoId: window.asset.id, hoyFecha: window.hoy.fecha, sinValuar }));
 };
 
 const alertsOfAll = (windows: AssetWindow[], hasta: string, mep: Map<string, number>): InvestmentAlert[] =>
