@@ -236,6 +236,17 @@ describe("InvestmentMovementSheet", () => {
     expect(within(sheet).queryByText("Falló la corrección")).not.toBeInTheDocument();
   });
 
+  it("el error del servidor se limpia al editar el monto", async () => {
+    respondByMethod({ POST: [400, { error: "Vendés más de lo que tenés" }] });
+    const { sheet } = setup([BONOS], "a-bonos");
+    const amount = within(sheet).getByRole("textbox", { name: "Monto en pesos" });
+    await userEvent.type(amount, "1000");
+    await userEvent.click(within(sheet).getByRole("button", { name: "Guardar" }));
+    expect(await within(sheet).findByText("Vendés más de lo que tenés")).toBeInTheDocument();
+    await userEvent.type(amount, "0");
+    expect(within(sheet).queryByText("Vendés más de lo que tenés")).not.toBeInTheDocument();
+  });
+
   it("dos aportes del mismo día se distinguen por el monto", async () => {
     const mismoDia: ManualAssetDTO = {
       ...BONOS, movimientos: [...BONOS.movimientos, { id: "m3", fecha: "2026-06-10", tipo: "aporte", monto: 100000, cantidad: null }],
