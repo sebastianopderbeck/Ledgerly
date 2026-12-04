@@ -12,6 +12,8 @@ interface QuantityFieldProps {
 
 export const QuantityField = ({ value, unit, hint, error, onChange }: QuantityFieldProps) => {
   const change = (event: ChangeEvent<HTMLInputElement>) => onChange(event.target.value);
+  const hasError = error !== null;
+  const helperText = error ?? hint;
 
   return (
     <TextField
@@ -19,8 +21,8 @@ export const QuantityField = ({ value, unit, hint, error, onChange }: QuantityFi
       value={value}
       onChange={change}
       fullWidth
-      error={error !== null}
-      helperText={error ?? hint}
+      error={hasError}
+      helperText={helperText}
       slotProps={{
         htmlInput: { inputMode: "decimal" },
         input: { endAdornment: <InputAdornment position="end">{unit}</InputAdornment> },

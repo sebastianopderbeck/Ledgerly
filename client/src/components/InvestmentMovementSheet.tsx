@@ -1,21 +1,17 @@
 import { useRef, type ChangeEvent, type MouseEvent } from "react";
-import {
-  Alert, Box, Button, Divider, IconButton, List, ListItem, ListItemText, TextField, ToggleButton, ToggleButtonGroup,
-  Typography,
-} from "@mui/material";
-import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
-import EditOutlinedIcon from "@mui/icons-material/EditOutlined";
+import { Alert, Box, Button, TextField, ToggleButton, ToggleButtonGroup, Typography } from "@mui/material";
 import type { ManualAssetDTO } from "@ledgerly/shared";
 import {
   AMOUNT_LABELS, MOVEMENT_SHEET_TITLE, MOVEMENT_TYPE_LABELS, MOVEMENT_TYPES, VALUE_AFTER_LABEL, deleteMovementMessage,
-  isMovementType, movementCorrectionTitle, type MovementRow,
+  isMovementType, movementCorrectionTitle,
 } from "../investmentForms.js";
 import { unitLabel } from "../instruments.js";
 import { ConfirmDialog } from "./ConfirmDialog.js";
 import { InvestmentAssetSelect } from "./InvestmentAssetSelect.js";
+import { MovementList } from "./MovementList.js";
 import { QuantityField } from "./QuantityField.js";
 import { ResponsiveSheet } from "./ResponsiveSheet.js";
-import { iconTapTargetSx, tapTargetSx } from "./tapTarget.js";
+import { tapTargetSx } from "./tapTarget.js";
 import { useInvestmentMovementSheet } from "./useInvestmentMovementSheet.js";
 
 interface InvestmentMovementSheetProps {
@@ -35,53 +31,13 @@ interface MovementFormProps {
   onSaved: (asset: ManualAssetDTO) => void;
 }
 
-interface MovementListProps {
-  rows: MovementRow[];
-  deleting: boolean;
-  onCorrect: (movementId: string) => void;
-  onDelete: (movementId: string) => void;
-}
-
 const VALUE_AFTER_HELPER = "Opcional: si lo anotás, el aporte ya queda valuado.";
-const MOVEMENT_ROW_SX = { pr: 11 };
 const FORM_SX = { display: "grid", gap: 2.5, pt: 1 };
 const DATE_AMOUNT_SX = { display: "grid", gap: 2, gridTemplateColumns: { xs: "1fr", sm: "1fr 1fr" } };
-const LIST_SECTION_SX = { display: "grid", gap: 1 };
-const DETAIL_TEXT_PROPS = { variant: "caption", color: "text.secondary" } as const;
 
 const typeButtons = MOVEMENT_TYPES.map((tipo) => (
   <ToggleButton key={tipo} value={tipo} sx={tapTargetSx}>{MOVEMENT_TYPE_LABELS[tipo]}</ToggleButton>
 ));
-
-const MovementList = ({ rows, deleting, onCorrect, onDelete }: MovementListProps) => {
-  const items = rows.map(({ id, label, detalle, correctLabel, deleteLabel }) => (
-    <ListItem
-      key={id}
-      disableGutters
-      sx={MOVEMENT_ROW_SX}
-      secondaryAction={(
-        <>
-          <IconButton aria-label={correctLabel} onClick={() => onCorrect(id)} sx={iconTapTargetSx}>
-            <EditOutlinedIcon />
-          </IconButton>
-          <IconButton aria-label={deleteLabel} disabled={deleting} onClick={() => onDelete(id)} sx={iconTapTargetSx}>
-            <DeleteOutlineIcon />
-          </IconButton>
-        </>
-      )}
-    >
-      <ListItemText primary={label} secondary={detalle} slotProps={{ secondary: DETAIL_TEXT_PROPS }} />
-    </ListItem>
-  ));
-
-  return (
-    <Box sx={LIST_SECTION_SX}>
-      <Divider />
-      <Typography variant="subtitle2">Aportes y retiros</Typography>
-      <List dense disablePadding aria-label="aportes y retiros">{items}</List>
-    </Box>
-  );
-};
 
 const MovementForm = ({ assets, assetId, today, onDone, onSaved }: MovementFormProps) => {
   const finish = (saved: ManualAssetDTO) => {
@@ -186,15 +142,12 @@ const MovementForm = ({ assets, assetId, today, onDone, onSaved }: MovementFormP
 
 export const InvestmentMovementSheet = ({
   open, assets, assetId, today, onClose, onSaved,
-}: InvestmentMovementSheetProps) => (
-  <ResponsiveSheet open={open} onClose={onClose} title={MOVEMENT_SHEET_TITLE} maxWidth="sm">
-    <MovementForm
-      key={assetId ?? "libre"}
-      assets={assets}
-      assetId={assetId}
-      today={today}
-      onDone={onClose}
-      onSaved={onSaved}
-    />
-  </ResponsiveSheet>
-);
+}: InvestmentMovementSheetProps) => {
+  const formKey = assetId ?? "libre";
+
+  return (
+    <ResponsiveSheet open={open} onClose={onClose} title={MOVEMENT_SHEET_TITLE} maxWidth="sm">
+      <MovementForm key={formKey} assets={assets} assetId={assetId} today={today} onDone={onClose} onSaved={onSaved} />
+    </ResponsiveSheet>
+  );
+};
