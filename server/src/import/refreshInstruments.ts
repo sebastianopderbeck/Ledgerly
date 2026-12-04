@@ -2,6 +2,7 @@ import type { HydratedDocument, Types } from "mongoose";
 import { isInstrumentAsset } from "@ledgerly/shared";
 import type { InstrumentAsset, InstrumentRefreshCount, InstrumentSource } from "@ledgerly/shared";
 import { ManualAssetModel, MacroSeriesModel } from "../db/models.js";
+import { ALL_USERS } from "../db/userScoped.js";
 import type { ManualAssetDoc } from "../db/models.js";
 import { toManualAssetDTO } from "../http/mappers.js";
 import { fetchInstrumentHistory, fetchLivePrices, PriceSourceError } from "../fx/instrumentPrices.js";
@@ -36,10 +37,12 @@ export async function createRegenerationContext({ hoy, live }: RegenerationOptio
   const histories = new Map<string, Promise<DailyClose[]>>();
   const livePrices = new Map<InstrumentSource, Promise<Map<string, number>>>();
 
-  const history = ({ instrumento }: InstrumentAsset) =>
-    memoize(histories, `${instrumento.fuente}:${instrumento.ticker}:${instrumento.desde}`, () =>
+  const history = ({ instrumento }: InstrumentAsset) => {
+    const scope = instrumento.fuente === "cripto" ? `:${instrumento.desde}` : "";
+    return memoize(histories, `${instrumento.fuente}:${instrumento.ticker}${scope}`, () =>
       fetchInstrumentHistory(instrumento.fuente, instrumento.ticker, instrumento.desde),
     );
+  };
 
   const livePrice = async ({ instrumento }: InstrumentAsset): Promise<number | null> => {
     if (!live) return null;
@@ -77,7 +80,7 @@ export async function regenerateInstrumentAsset(
       return true;
     }
   } catch (error) {
-    if (!(error instanceof PriceSourceError)) throw error;
+    if (!(error instanceof PriceSourceError)) console.error(`No se pudo regenerar el activo ${doc.id}`, error);
   }
 
   if (markPending) doc.instrumento.pendiente = true;
@@ -90,12 +93,17 @@ export async function refreshInstrumentAssets(
   options: RegenerationOptions,
 ): Promise<InstrumentRefreshCount> {
   const context = await createRegenerationContext(options);
-  const docs = await ManualAssetModel.find({ userId: filter.userId ?? { $exists: true }, instrumento: { $ne: null } });
+  const docs = await ManualAssetModel.find({ userId: filter.userId ?? ALL_USERS, instrumento: { $ne: null } });
   let updated = 0;
   let failed = 0;
   for (const doc of docs) {
-    if (await regenerateInstrumentAsset(doc, context, { markPending: false })) updated += 1;
-    else failed += 1;
+    try {
+      if (await regenerateInstrumentAsset(doc, context, { markPending: false })) updated += 1;
+      else failed += 1;
+    } catch (error) {
+      console.error(`No se pudo actualizar el activo ${doc.id}`, error);
+      failed += 1;
+    }
   }
   return { updated, failed };
 }

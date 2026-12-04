@@ -112,10 +112,24 @@ const findAsset = async (id: string, userId: Types.ObjectId) => {
 
 type AssetDoc = Awaited<ReturnType<typeof findAsset>>;
 
+const markPendingAfterFailure = async (doc: AssetDoc): Promise<void> => {
+  try {
+    await ManualAssetModel.updateOne({ _id: doc._id, userId: doc.userId }, { $set: { "instrumento.pendiente": true } });
+    if (doc.instrumento) doc.instrumento.pendiente = true;
+  } catch (error) {
+    console.error(`No se pudo marcar pendiente el activo ${doc.id}`, error);
+  }
+};
+
 const regenerate = async (doc: AssetDoc): Promise<void> => {
   if (!doc.instrumento) return;
-  const context = await createRegenerationContext({ hoy: todayIso(), live: false });
-  await regenerateInstrumentAsset(doc, context, { markPending: true });
+  try {
+    const context = await createRegenerationContext({ hoy: todayIso(), live: false });
+    await regenerateInstrumentAsset(doc, context, { markPending: true });
+  } catch (error) {
+    console.error(`No se pudo regenerar el activo ${doc.id}`, error);
+    await markPendingAfterFailure(doc);
+  }
 };
 
 const assertNotOversold = (asset: ManualAssetDTO, changes: Partial<Pick<ManualAssetDTO, "movimientos">> & { cantidadInicial?: number }): void => {

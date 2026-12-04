@@ -14,6 +14,8 @@ const SCOPED_OPERATIONS: MongooseQueryMiddleware[] = [
 
 const hasUserId = (filter: Record<string, unknown> | undefined): boolean => filter?.userId !== undefined;
 
+export const ALL_USERS = { $exists: true } as const;
+
 export function userScoped(schema: Schema): void {
   for (const operation of SCOPED_OPERATIONS) {
     schema.pre(operation, { document: false, query: true }, function guardQuery(this: Query<unknown, unknown>) {

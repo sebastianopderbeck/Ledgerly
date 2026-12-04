@@ -33,6 +33,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.useRealTimers();
+  vi.restoreAllMocks();
 });
 
 const createAsset = (body: object) => auth.api.post("/api/net-worth/assets").send(body);
@@ -167,5 +168,37 @@ describe("edición del activo con instrumento", () => {
       nombre: "Binance", tipo: "inversion", moneda: "USD", clase: "cripto", valuacion: { fecha: "2026-10-01", monto: 1000 },
     })).body as ManualAssetDTO;
     expect((await patchAsset(manual.id, { cantidadInicial: 3 })).status).toBe(400);
+  });
+});
+
+describe("error inesperado al regenerar", () => {
+  it("el alta responde 201 con el activo guardado y pendiente", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    vi.mocked(fetchInstrumentHistory).mockRejectedValue(new TypeError("forma inesperada"));
+
+    const res = await createAsset(INSTRUMENT_BODY);
+
+    expect(res.status).toBe(201);
+    expect((res.body as ManualAssetDTO).instrumento?.pendiente).toBe(true);
+    expect((await stored((res.body as ManualAssetDTO).id)).instrumento?.pendiente).toBe(true);
+  });
+
+  it("agregar un movimiento responde 201 aunque falle el guardado de la regeneración", async () => {
+    const asset = await withContribution();
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    vi.mocked(fetchInstrumentHistory).mockRejectedValue(new TypeError("forma inesperada"));
+    const original = ManualAssetModel.prototype.save;
+    let calls = 0;
+    vi.spyOn(ManualAssetModel.prototype, "save").mockImplementation(function save(this: InstanceType<typeof ManualAssetModel>, ...args: Parameters<typeof original>) {
+      calls += 1;
+      if (calls > 1) return Promise.reject(new Error("version"));
+      return original.apply(this, args);
+    } as typeof original);
+
+    const res = await addMovement(asset.id, contribution);
+
+    expect(res.status).toBe(201);
+    expect((res.body as ManualAssetDTO).movimientos).toHaveLength(2);
+    expect((await stored(asset.id)).instrumento?.pendiente).toBe(true);
   });
 });

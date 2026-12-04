@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, vi } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 vi.mock("../fx/dollarRate.js", () => ({ fetchOficialRate: vi.fn(), fetchMepRate: vi.fn() }));
 vi.mock("../fx/instrumentPrices.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../fx/instrumentPrices.js")>()),
@@ -29,6 +29,10 @@ const createAsset = (ticker: string, extra: object = {}, userId = USER_ID) =>
   });
 
 const history = [{ fecha: "2026-09-01", cierre: 100 }, { fecha: "2026-09-29", cierre: 100 }, { fecha: "2026-10-02", cierre: 120 }];
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
 
 beforeEach(() => {
   vi.mocked(fetchInstrumentHistory).mockReset();
@@ -94,6 +98,18 @@ describe("regenerateInstrumentAsset", () => {
   });
 });
 
+describe("regenerateInstrumentAsset con errores inesperados", () => {
+  it("un Error común marca pendiente y devuelve false", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    vi.mocked(fetchInstrumentHistory).mockRejectedValue(new TypeError("forma inesperada"));
+    const doc = await createAsset("GGAL");
+    const context = await createRegenerationContext({ hoy: HOY, live: false });
+
+    expect(await regenerateInstrumentAsset(doc, context, { markPending: true })).toBe(false);
+    expect((await ManualAssetModel.findOne({ _id: doc._id, userId: USER_ID }))?.instrumento?.pendiente).toBe(true);
+  });
+});
+
 describe("refreshInstrumentAssets", () => {
   const seed = async () => {
     await createAsset("GGAL");
@@ -118,6 +134,40 @@ describe("refreshInstrumentAssets", () => {
     expect(tickers.filter((ticker) => ticker === "GGAL")).toHaveLength(1);
     const manual = await ManualAssetModel.findOne({ userId: USER_ID, nombre: "Manual" });
     expect(manual?.valuaciones.map(({ monto }) => monto)).toEqual([7]);
+  });
+
+  it("sigue con el resto cuando un activo lanza un error inesperado", async () => {
+    await createAsset("AL30");
+    await createAsset("GGAL");
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    vi.mocked(fetchInstrumentHistory).mockImplementation(async (_fuente, ticker) => {
+      if (ticker === "AL30") throw new TypeError("forma inesperada");
+      return history;
+    });
+
+    expect(await refreshInstrumentAssets({}, { hoy: HOY, live: false })).toEqual({ updated: 1, failed: 1 });
+  });
+
+  it("cuenta como fallido un activo cuyo guardado lanza", async () => {
+    await createAsset("GGAL");
+    await createAsset("GGAL");
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    vi.mocked(fetchInstrumentHistory).mockResolvedValue(history);
+    const save = vi.spyOn(ManualAssetModel.prototype, "save");
+    save.mockRejectedValue(new Error("version"));
+
+    expect(await refreshInstrumentAssets({}, { hoy: HOY, live: false })).toEqual({ updated: 0, failed: 2 });
+    expect(save).toHaveBeenCalledTimes(4);
+  });
+
+  it("baja una vez el historial de BYMA aunque cambie el desde", async () => {
+    await createAsset("GGAL");
+    await createAsset("GGAL", { instrumento: { ...instrumento("GGAL"), desde: "2026-09-10" } });
+    vi.mocked(fetchInstrumentHistory).mockResolvedValue(history);
+
+    await refreshInstrumentAssets({}, { hoy: HOY, live: false });
+
+    expect(vi.mocked(fetchInstrumentHistory)).toHaveBeenCalledTimes(1);
   });
 
   it("con userId solo entran los activos de ese usuario", async () => {
