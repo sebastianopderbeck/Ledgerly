@@ -1,9 +1,8 @@
 import { Router } from "express";
 import {
-  currencySchema, INSTRUMENT_NATIVE_CURRENCY, INSTRUMENT_PRICE_UNIT, instrumentSourceSchema, investmentClassSchema,
-  isoDateSchema, tickerSchema, type InstrumentPriceDTO,
+  INSTRUMENT_NATIVE_CURRENCY, INSTRUMENT_PRICE_UNIT, instrumentPriceQuerySchema, investmentClassSchema,
+  type InstrumentPriceDTO,
 } from "@ledgerly/shared";
-import { z } from "zod";
 import { HttpError, asyncHandler } from "../errors.js";
 import { MacroSeriesModel } from "../../db/models.js";
 import { createInstrumentOptionsCache, fetchInstrumentHistory, PriceSourceError } from "../../fx/instrumentPrices.js";
@@ -21,13 +20,6 @@ const todayIso = (): string => new Date().toISOString().slice(0, 10);
 
 const optionsFor = createInstrumentOptionsCache();
 
-const priceQuerySchema = z.object({
-  fuente: instrumentSourceSchema,
-  ticker: tickerSchema,
-  fecha: isoDateSchema,
-  moneda: currencySchema,
-});
-
 const sourceDownAsHttp = (error: unknown): unknown =>
   error instanceof PriceSourceError ? new HttpError(503, SOURCE_DOWN) : error;
 
@@ -40,7 +32,7 @@ instrumentsRouter.get("/", asyncHandler(async (req, res) => {
 }));
 
 instrumentsRouter.get("/:fuente/:ticker/price", asyncHandler(async (req, res) => {
-  const query = priceQuerySchema.safeParse({ ...req.params, fecha: req.query.fecha, moneda: req.query.moneda });
+  const query = instrumentPriceQuerySchema.safeParse({ ...req.params, fecha: req.query.fecha, moneda: req.query.moneda });
   if (!query.success || query.data.fecha > todayIso()) throw new HttpError(400, INVALID_PRICE_QUERY);
   const { fuente, ticker, fecha, moneda } = query.data;
   const historial = await fetchInstrumentHistory(fuente, ticker, fecha).catch((error: unknown) => {

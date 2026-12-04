@@ -586,6 +586,13 @@ export const instrumentPriceDtoSchema = z.object({
   unidad: z.number().positive(),
 });
 
+export const instrumentPriceQuerySchema = z.object({
+  fuente: instrumentSourceSchema,
+  ticker: tickerSchema,
+  fecha: isoDateSchema,
+  moneda: currencySchema,
+});
+
 export const investmentMovementTypeSchema = z.enum(["aporte", "retiro"]);
 
 export const investmentMovementDtoSchema = z.object({

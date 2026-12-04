@@ -137,7 +137,7 @@ describe("macroRefreshDtoSchema", () => {
 
 import {
   budgetDtoSchema, budgetInputSchema, budgetPatchSchema, budgetSpendingDtoSchema, cashFlowDtoSchema,
-  inboxRuleResultDtoSchema, installmentPurchaseDtoSchema, isoDateSchema, mailSourceStatusDtoSchema, mailNoticeDtoSchema, mailSyncRunDtoSchema, meDtoSchema,
+  inboxRuleResultDtoSchema, instrumentPriceQuerySchema, installmentPurchaseDtoSchema, isoDateSchema, mailSourceStatusDtoSchema, mailNoticeDtoSchema, mailSyncRunDtoSchema, meDtoSchema,
   MANUAL_ASSET_TYPE_LABELS, manualAssetCreateSchema, manualAssetTypeSchema, manualAssetUpdateSchema,
   manualSubscriptionInputSchema, netWorthDtoSchema,
   INVESTMENT_CLASS_LABELS, investmentMovementCreateSchema, investmentsDtoSchema,
@@ -675,5 +675,19 @@ describe("tradingFlowsDtoSchema", () => {
 
   it("rechaza un mes sin monto", () => {
     expect(tradingFlowsDtoSchema.safeParse({ porMes: [{ mes: "2026-02" }] }).success).toBe(false);
+  });
+});
+
+describe("instrumentPriceQuerySchema", () => {
+  const query = { fuente: "bonos", ticker: "al30", fecha: "2026-12-02", moneda: "USD" };
+
+  it("normaliza el ticker a mayúsculas", () => {
+    expect(instrumentPriceQuerySchema.parse(query)).toEqual({ ...query, ticker: "AL30" });
+  });
+
+  it("rechaza ticker con caracteres de ruta, fuente, fecha o moneda inválidos", () => {
+    for (const bad of [{ ticker: "AL/30" }, { fuente: "otra" }, { fecha: "2026-02-30" }, { moneda: "EUR" }]) {
+      expect(instrumentPriceQuerySchema.safeParse({ ...query, ...bad }).success).toBe(false);
+    }
   });
 });
