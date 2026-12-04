@@ -204,8 +204,10 @@ export function toManualAssetDTO(doc: HydratedDocument<ManualAssetDoc>): ManualA
         fecha: movimiento.fecha,
         tipo: movimiento.tipo as InvestmentMovementDTO["tipo"],
         monto: movimiento.monto,
+        cantidad: null,
       }))
       .sort((a, b) => a.fecha.localeCompare(b.fecha)),
+    instrumento: null,
   };
 }
 

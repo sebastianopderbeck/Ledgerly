@@ -222,7 +222,7 @@ describe("investmentYears", () => {
   it("junta los años de valores y movimientos", () => {
     const asset = {
       id: "a", nombre: "A", tipo: "inversion" as const, moneda: "ARS" as const, clase: "bonos" as const,
-      valuaciones: [{ fecha: "2025-12-15", monto: 1 }], movimientos: [{ id: "m", fecha: "2026-03-01", tipo: "aporte" as const, monto: 1 }],
+      valuaciones: [{ fecha: "2025-12-15", monto: 1 }], movimientos: [{ id: "m", fecha: "2026-03-01", tipo: "aporte" as const, monto: 1, cantidad: null }], instrumento: null,
     };
     expect(investmentYears([asset])).toEqual(["2025", "2026"]);
   });

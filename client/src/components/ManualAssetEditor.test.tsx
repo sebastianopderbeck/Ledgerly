@@ -14,7 +14,7 @@ afterEach(() => {
 const TODAY = "2026-10-03";
 
 const ahorros: ManualAssetDTO = {
-  id: "a-ahorros", nombre: "Ahorros", tipo: "ahorro", moneda: "USD", clase: null, movimientos: [],
+  id: "a-ahorros", nombre: "Ahorros", tipo: "ahorro", moneda: "USD", clase: null, movimientos: [], instrumento: null,
   valuaciones: [{ fecha: "2026-08-01", monto: 4000 }, { fecha: "2026-10-01", monto: 5000 }],
 };
 
@@ -24,9 +24,10 @@ const binance: ManualAssetDTO = {
   id: "a-bin", nombre: "Binance", tipo: "inversion", moneda: "USD", clase: "cripto",
   valuaciones: [{ fecha: "2026-06-10", monto: 3000 }],
   movimientos: [
-    { id: "m1", fecha: "2026-06-10", tipo: "aporte", monto: 500 },
-    { id: "m2", fecha: "2026-07-01", tipo: "retiro", monto: 100 },
+    { id: "m1", fecha: "2026-06-10", tipo: "aporte", monto: 500, cantidad: null },
+    { id: "m2", fecha: "2026-07-01", tipo: "retiro", monto: 100, cantidad: null },
   ],
+  instrumento: null,
 };
 
 interface SetupOptions {

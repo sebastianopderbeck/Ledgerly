@@ -28,7 +28,7 @@ const setup = (assets: ManualAssetDTO[], assetId?: string) => {
   return { onClose, sheet: screen.getByRole("dialog", { name: "Anotar aporte" }) };
 };
 
-const RETIRO = { id: "m2", fecha: "2026-11-10", tipo: "retiro" as const, monto: 200000 };
+const RETIRO = { id: "m2", fecha: "2026-11-10", tipo: "retiro" as const, monto: 200000, cantidad: null };
 const CON_RETIRO: ManualAssetDTO = { ...BONOS, movimientos: [...BONOS.movimientos, RETIRO] };
 
 const respondByMethod = (responses: Record<string, [number, unknown]>) => {
@@ -235,7 +235,7 @@ describe("InvestmentMovementSheet", () => {
 
   it("dos aportes del mismo día se distinguen por el monto", async () => {
     const mismoDia: ManualAssetDTO = {
-      ...BONOS, movimientos: [...BONOS.movimientos, { id: "m3", fecha: "2026-06-10", tipo: "aporte", monto: 100000 }],
+      ...BONOS, movimientos: [...BONOS.movimientos, { id: "m3", fecha: "2026-06-10", tipo: "aporte", monto: 100000, cantidad: null }],
     };
     const { sheet } = setup([mismoDia], "a-bonos");
     await userEvent.click(within(sheet).getByRole("button", { name: named("corregir aporte del 2026-06-10 de $ 100.000,00") }));

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import {
+  type Currency,
   currencySchema,
   directionSchema,
   issuerSchema,
@@ -536,6 +537,55 @@ export const INVESTMENT_CLASS_LABELS: Record<InvestmentClass, string> = {
   cripto: "Cripto",
 };
 
+export const instrumentSourceSchema = z.enum(["bonos", "acciones", "cedears", "cripto"]);
+
+export const INSTRUMENT_PRICE_UNIT: Record<InstrumentSource, number> = {
+  bonos: 100,
+  acciones: 1,
+  cedears: 1,
+  cripto: 1,
+};
+
+export const INSTRUMENT_NATIVE_CURRENCY: Record<InstrumentSource, Currency> = {
+  bonos: "ARS",
+  acciones: "ARS",
+  cedears: "ARS",
+  cripto: "USD",
+};
+
+export const INSTRUMENT_SOURCES_BY_CLASS: Record<InvestmentClass, InstrumentSource[]> = {
+  bonos: ["bonos"],
+  acciones: ["acciones", "cedears"],
+  cripto: ["cripto"],
+};
+
+export const tickerSchema = z.string().trim().toUpperCase().pipe(z.string().regex(/^[A-Z0-9.]{1,15}$/));
+
+export const instrumentLastPriceSchema = z.object({ fecha: isoDateSchema, precio: z.number().positive() });
+
+export const assetInstrumentSchema = z.object({
+  ticker: tickerSchema,
+  fuente: instrumentSourceSchema,
+  cantidadInicial: z.number().nonnegative(),
+  desde: isoDateSchema,
+  ultimoPrecio: instrumentLastPriceSchema.nullable(),
+  pendiente: z.boolean(),
+});
+
+export const instrumentInputSchema = z.object({
+  ticker: tickerSchema,
+  fuente: instrumentSourceSchema,
+  cantidad: z.number().positive(),
+}).strict();
+
+export const instrumentOptionDtoSchema = z.object({ ticker: z.string(), fuente: instrumentSourceSchema });
+
+export const instrumentPriceDtoSchema = z.object({
+  fecha: isoDateSchema,
+  precio: z.number().positive(),
+  unidad: z.number().positive(),
+});
+
 export const investmentMovementTypeSchema = z.enum(["aporte", "retiro"]);
 
 export const investmentMovementDtoSchema = z.object({
@@ -543,6 +593,7 @@ export const investmentMovementDtoSchema = z.object({
   fecha: isoDateSchema,
   tipo: investmentMovementTypeSchema,
   monto: z.number().positive(),
+  cantidad: z.number().positive().nullable(),
 });
 
 export const investmentMovementCreateSchema = z.object({
@@ -550,12 +601,14 @@ export const investmentMovementCreateSchema = z.object({
   tipo: investmentMovementTypeSchema,
   monto: z.number().positive(),
   valor: z.number().nonnegative().optional(),
+  cantidad: z.number().positive().optional(),
 }).strict();
 
 export const investmentMovementUpdateSchema = z.object({
   fecha: isoDateSchema,
   tipo: investmentMovementTypeSchema,
   monto: z.number().positive(),
+  cantidad: z.number().positive().optional(),
 }).strict();
 
 export const manualAssetDtoSchema = z.object({
@@ -566,6 +619,7 @@ export const manualAssetDtoSchema = z.object({
   clase: investmentClassSchema.nullable(),
   valuaciones: z.array(assetValuationSchema),
   movimientos: z.array(investmentMovementDtoSchema),
+  instrumento: assetInstrumentSchema.nullable(),
 });
 
 export const manualAssetCreateSchema = z.object({
@@ -575,12 +629,15 @@ export const manualAssetCreateSchema = z.object({
   clase: investmentClassSchema.optional(),
   aporteInicial: z.boolean().optional(),
   valuacion: assetValuationSchema,
-}).strict().superRefine(({ tipo, clase, aporteInicial, valuacion }, ctx) => {
+  instrumento: instrumentInputSchema.optional(),
+}).strict().superRefine(({ tipo, clase, aporteInicial, valuacion, instrumento }, ctx) => {
   const esInversion = tipo === "inversion";
   if (esInversion !== (clase !== undefined)) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["clase"], message: "Clase inválida" });
   if (aporteInicial && (!esInversion || valuacion.monto <= 0)) {
     ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["aporteInicial"], message: "Aporte inicial inválido" });
   }
+  const instrumentoValido = !instrumento || (esInversion && clase !== undefined && INSTRUMENT_SOURCES_BY_CLASS[clase].includes(instrumento.fuente));
+  if (!instrumentoValido) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["instrumento"], message: "Instrumento inválido" });
 });
 
 export const manualAssetUpdateSchema = z.object({
@@ -588,11 +645,12 @@ export const manualAssetUpdateSchema = z.object({
   tipo: manualAssetTypeSchema.optional(),
   clase: investmentClassSchema.optional(),
   valuacion: assetValuationSchema.optional(),
+  cantidadInicial: z.number().nonnegative().optional(),
 }).strict();
 
 export const moneySchema = z.object({ ars: z.number(), usd: z.number() });
 
-export const investmentWarningSchema = z.enum(["aportes_sin_valor", "valor_viejo"]);
+export const investmentWarningSchema = z.enum(["aportes_sin_valor", "valor_viejo", "precio_pendiente"]);
 
 export const investmentBridgeSchema = z.object({
   inicio: moneySchema,
@@ -872,6 +930,12 @@ export type AssetValuationDTO = z.infer<typeof assetValuationSchema>;
 export type ManualAssetDTO = z.infer<typeof manualAssetDtoSchema>;
 export type ManualAssetCreateDTO = z.infer<typeof manualAssetCreateSchema>;
 export type ManualAssetUpdateDTO = z.infer<typeof manualAssetUpdateSchema>;
+export type InstrumentSource = z.infer<typeof instrumentSourceSchema>;
+export type InstrumentLastPrice = z.infer<typeof instrumentLastPriceSchema>;
+export type AssetInstrumentDTO = z.infer<typeof assetInstrumentSchema>;
+export type InstrumentInputDTO = z.infer<typeof instrumentInputSchema>;
+export type InstrumentOptionDTO = z.infer<typeof instrumentOptionDtoSchema>;
+export type InstrumentPriceDTO = z.infer<typeof instrumentPriceDtoSchema>;
 export type InvestmentClass = z.infer<typeof investmentClassSchema>;
 export type InvestmentMovementType = z.infer<typeof investmentMovementTypeSchema>;
 export type InvestmentMovementDTO = z.infer<typeof investmentMovementDtoSchema>;

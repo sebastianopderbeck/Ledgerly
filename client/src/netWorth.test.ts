@@ -14,12 +14,12 @@ const item = (id: string, lado: NetWorthItemDTO["lado"], fuente: NetWorthItemDTO
 });
 
 const ahorros: ManualAssetDTO = {
-  id: "a-ahorros", nombre: "Ahorros", tipo: "ahorro", moneda: "USD", clase: null, movimientos: [],
+  id: "a-ahorros", nombre: "Ahorros", tipo: "ahorro", moneda: "USD", clase: null, movimientos: [], instrumento: null,
   valuaciones: [{ fecha: "2026-08-01", monto: 4000 }, { fecha: "2026-10-01", monto: 5000 }],
 };
 
 const casa: ManualAssetDTO = {
-  id: "a-casa", nombre: "Casa", tipo: "inmueble", moneda: "USD", clase: null, movimientos: [], valuaciones: [{ fecha: "2026-10-01", monto: 90_000 }],
+  id: "a-casa", nombre: "Casa", tipo: "inmueble", moneda: "USD", clase: null, movimientos: [], instrumento: null, valuaciones: [{ fecha: "2026-10-01", monto: 90_000 }],
 };
 
 const draft = (overrides: Partial<AssetDraft> = {}): AssetDraft => ({
@@ -94,7 +94,7 @@ describe("movimientos y origen", () => {
   it("movementsNewestFirst ordena del más nuevo al más viejo", () => {
     const conMovimientos: ManualAssetDTO = {
       ...ahorros, tipo: "inversion", clase: "bonos",
-      movimientos: [{ id: "m1", fecha: "2026-03-01", tipo: "aporte", monto: 1 }, { id: "m2", fecha: "2026-06-01", tipo: "retiro", monto: 1 }],
+      movimientos: [{ id: "m1", fecha: "2026-03-01", tipo: "aporte", monto: 1, cantidad: null }, { id: "m2", fecha: "2026-06-01", tipo: "retiro", monto: 1, cantidad: null }],
     };
     expect(movementsNewestFirst(conMovimientos).map(({ id }) => id)).toEqual(["m2", "m1"]);
   });

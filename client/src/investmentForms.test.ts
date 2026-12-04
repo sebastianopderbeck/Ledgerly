@@ -141,7 +141,7 @@ describe("formAfterDeletion", () => {
   });
 });
 
-const RETIRO = { id: "m2", fecha: "2026-11-10", tipo: "retiro" as const, monto: 200000 };
+const RETIRO = { id: "m2", fecha: "2026-11-10", tipo: "retiro" as const, monto: 200000, cantidad: null };
 const CON_RETIRO = { ...BONOS, movimientos: [...BONOS.movimientos, RETIRO] };
 const APORTE = BONOS.movimientos[0];
 

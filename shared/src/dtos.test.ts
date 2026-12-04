@@ -361,6 +361,27 @@ describe("manualAssetCreateSchema con inversiones", () => {
   });
 });
 
+describe("manualAssetCreateSchema con instrumento", () => {
+  const base = { nombre: "Broker", tipo: "inversion", moneda: "ARS", clase: "acciones", valuacion: { fecha: "2026-01-01", monto: 0 } };
+
+  it("el alta con instrumento exige inversión y una fuente de su clase", () => {
+    const parsed = manualAssetCreateSchema.parse({ ...base, instrumento: { ticker: "ggal", fuente: "cedears", cantidad: 3 } });
+    expect(parsed.instrumento?.ticker).toBe("GGAL");
+    const wrongSource = manualAssetCreateSchema.safeParse({ ...base, clase: "bonos", instrumento: { ticker: "AL30", fuente: "acciones", cantidad: 3 } });
+    expect(wrongSource.success).toBe(false);
+    expect(wrongSource.error?.issues.some((issue) => issue.path[0] === "instrumento")).toBe(true);
+    expect(manualAssetCreateSchema.safeParse({ ...base, tipo: "ahorro", clase: undefined, instrumento: { ticker: "GGAL", fuente: "acciones", cantidad: 3 } }).success).toBe(false);
+  });
+});
+
+describe("investmentMovementCreateSchema con cantidad", () => {
+  it("un movimiento acepta cantidad positiva", () => {
+    const movement = { fecha: "2026-06-10", tipo: "aporte", monto: 500 };
+    expect(investmentMovementCreateSchema.safeParse({ ...movement, cantidad: 0 }).success).toBe(false);
+    expect(investmentMovementCreateSchema.safeParse({ ...movement, cantidad: 0.5 }).success).toBe(true);
+  });
+});
+
 describe("investmentMovementCreateSchema", () => {
   it("pide monto positivo, fecha válida y nada extra", () => {
     expect(investmentMovementCreateSchema.parse({ fecha: "2026-06-10", tipo: "aporte", monto: 500, valor: 3500 }).valor).toBe(3500);
@@ -383,7 +404,7 @@ describe("investmentsDtoSchema", () => {
     const dto = {
       desde: "2026-01-01", hasta: "2026-12-01", mep: { fecha: "2026-11-28", valor: 1650 }, total: bridge,
       clases: [{ ...bridge, clase: null, activoIds: ["a"], alertas: [] }],
-      activos: [{ id: "a", nombre: "Vieja", tipo: "inversion", moneda: "ARS", clase: null, movimientos: [], valuaciones: [] }],
+      activos: [{ id: "a", nombre: "Vieja", tipo: "inversion", moneda: "ARS", clase: null, movimientos: [], valuaciones: [], instrumento: null }],
     };
     expect(investmentsDtoSchema.safeParse(dto).success).toBe(true);
     expect(investmentsDtoSchema.safeParse({ ...dto, total: { ...bridge, avisos: ["otro"] } }).success).toBe(false);
@@ -420,7 +441,7 @@ describe("netWorthDtoSchema", () => {
           fecha: "2026-10-01", moneda: "USD", montoOriginal: 5000, ars: 5000000, usd: 5000, assetId: "a1" },
       ],
       evolucion: [{ periodo: "2026-10", ...totales }],
-      activosManuales: [{ id: "a1", nombre: "Ahorros", tipo: "ahorro", moneda: "USD", clase: null, movimientos: [], valuaciones: [{ fecha: "2026-10-01", monto: 5000 }] }],
+      activosManuales: [{ id: "a1", nombre: "Ahorros", tipo: "ahorro", moneda: "USD", clase: null, movimientos: [], valuaciones: [{ fecha: "2026-10-01", monto: 5000 }], instrumento: null }],
     };
     expect(netWorthDtoSchema.parse(dto)).toEqual(dto);
   });

@@ -60,7 +60,7 @@ describe("mappers", () => {
     expect(manualAssetDtoSchema.parse(dto)).toEqual({
       id: doc._id.toString(), nombre: "Ahorros", tipo: "ahorro", moneda: "USD", clase: null,
       valuaciones: [{ fecha: "2026-09-01", monto: 4000 }, { fecha: "2026-10-01", monto: 5000 }],
-      movimientos: [],
+      movimientos: [], instrumento: null,
     });
   });
 
@@ -74,8 +74,8 @@ describe("mappers", () => {
     const dto = manualAssetDtoSchema.parse(toManualAssetDTO(doc));
     expect(dto.clase).toBe("cripto");
     expect(dto.movimientos).toEqual([
-      { id: doc.movimientos[1]._id.toString(), fecha: "2026-03-01", tipo: "aporte", monto: 500 },
-      { id: doc.movimientos[0]._id.toString(), fecha: "2026-06-10", tipo: "retiro", monto: 100 },
+      { id: doc.movimientos[1]._id.toString(), fecha: "2026-03-01", tipo: "aporte", monto: 500, cantidad: null },
+      { id: doc.movimientos[0]._id.toString(), fecha: "2026-06-10", tipo: "retiro", monto: 100, cantidad: null },
     ]);
   });
 

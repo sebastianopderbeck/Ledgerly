@@ -13,11 +13,11 @@ const MEP_HASTA = { fecha: "2026-11-28", valor: 1500 };
 type AssetFields = Partial<ManualAssetDTO> & Pick<ManualAssetDTO, "id">;
 
 const asset = (fields: AssetFields): ManualAssetDTO => ({
-  nombre: fields.id, tipo: "inversion", moneda: "ARS", clase: "bonos", valuaciones: [], movimientos: [], ...fields,
+  nombre: fields.id, tipo: "inversion", moneda: "ARS", clase: "bonos", valuaciones: [], movimientos: [], instrumento: null, ...fields,
 });
 
 const mov = (id: string, fecha: string, tipo: InvestmentMovementDTO["tipo"], monto: number): InvestmentMovementDTO =>
-  ({ id, fecha, tipo, monto });
+  ({ id, fecha, tipo, monto, cantidad: null });
 
 const bonos = asset({
   id: "bonos", clase: "bonos", moneda: "ARS",
