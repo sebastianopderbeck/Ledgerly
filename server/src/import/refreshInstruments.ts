@@ -1,0 +1,101 @@
+import type { HydratedDocument, Types } from "mongoose";
+import { isInstrumentAsset } from "@ledgerly/shared";
+import type { InstrumentAsset, InstrumentSource } from "@ledgerly/shared";
+import { ManualAssetModel, MacroSeriesModel } from "../db/models.js";
+import type { ManualAssetDoc } from "../db/models.js";
+import { toManualAssetDTO } from "../http/mappers.js";
+import { fetchInstrumentHistory, fetchLivePrices, PriceSourceError } from "../fx/instrumentPrices.js";
+import { createMepResolver, mepOnDates } from "../fx/mepOnDate.js";
+import type { MepResolver } from "../fx/mepOnDate.js";
+import { instrumentValuations, needsMep, valuationDates } from "../stats/instrumentValuations.js";
+import type { DailyClose } from "../stats/instrumentValuations.js";
+
+export interface RegenerationContext {
+  hoy: string;
+  history: (asset: InstrumentAsset) => Promise<DailyClose[]>;
+  livePrice: (asset: InstrumentAsset) => Promise<number | null>;
+  mep: MepResolver;
+}
+
+export interface RegenerationOptions {
+  hoy: string;
+  live: boolean;
+}
+
+const memoize = <T>(cache: Map<string, Promise<T>>, key: string, load: () => Promise<T>): Promise<T> => {
+  const cached = cache.get(key);
+  if (cached) return cached;
+  const pending = load();
+  cache.set(key, pending);
+  return pending;
+};
+
+export async function createRegenerationContext({ hoy, live }: RegenerationOptions): Promise<RegenerationContext> {
+  const points = await MacroSeriesModel.find({ serie: "usd_mep" }).sort({ fecha: 1 }).lean();
+  const mep = createMepResolver(points.map(({ fecha, valor }) => ({ fecha, valor })));
+  const histories = new Map<string, Promise<DailyClose[]>>();
+  const livePrices = new Map<InstrumentSource, Promise<Map<string, number>>>();
+
+  const history = ({ instrumento }: InstrumentAsset) =>
+    memoize(histories, `${instrumento.fuente}:${instrumento.ticker}:${instrumento.desde}`, () =>
+      fetchInstrumentHistory(instrumento.fuente, instrumento.ticker, instrumento.desde),
+    );
+
+  const livePrice = async ({ instrumento }: InstrumentAsset): Promise<number | null> => {
+    if (!live) return null;
+    const cached = livePrices.get(instrumento.fuente);
+    const pending = cached ?? fetchLivePrices(instrumento.fuente);
+    if (!cached) livePrices.set(instrumento.fuente, pending);
+    try {
+      return (await pending).get(instrumento.ticker) ?? null;
+    } catch {
+      return null;
+    }
+  };
+
+  return { hoy, history, livePrice, mep };
+}
+
+export async function regenerateInstrumentAsset(
+  doc: HydratedDocument<ManualAssetDoc>,
+  context: RegenerationContext,
+  { markPending }: { markPending: boolean },
+): Promise<boolean> {
+  const dto = toManualAssetDTO(doc);
+  if (!isInstrumentAsset(dto) || !doc.instrumento) return false;
+
+  try {
+    const [cierres, precioActual] = await Promise.all([context.history(dto), context.livePrice(dto)]);
+    const fechas = needsMep(dto) ? valuationDates(dto, context.hoy) : [];
+    const mep = await mepOnDates(context.mep, fechas);
+    const { valuaciones, ultimoPrecio } = instrumentValuations({ asset: dto, cierres, mep, hoy: context.hoy, precioActual });
+    if (valuaciones.length > 0) {
+      doc.valuaciones.splice(0, doc.valuaciones.length, ...valuaciones);
+      doc.instrumento.ultimoPrecio = ultimoPrecio;
+      doc.instrumento.pendiente = false;
+      await doc.save();
+      return true;
+    }
+  } catch (error) {
+    if (!(error instanceof PriceSourceError)) throw error;
+  }
+
+  if (markPending) doc.instrumento.pendiente = true;
+  await doc.save();
+  return false;
+}
+
+export async function refreshInstrumentAssets(
+  filter: { userId?: Types.ObjectId },
+  options: RegenerationOptions,
+): Promise<{ updated: number; failed: number }> {
+  const context = await createRegenerationContext(options);
+  const docs = await ManualAssetModel.find({ userId: filter.userId ?? { $exists: true }, instrumento: { $ne: null } });
+  let updated = 0;
+  let failed = 0;
+  for (const doc of docs) {
+    if (await regenerateInstrumentAsset(doc, context, { markPending: false })) updated += 1;
+    else failed += 1;
+  }
+  return { updated, failed };
+}
