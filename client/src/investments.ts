@@ -209,6 +209,10 @@ export function bridgeSteps(bridge: InvestmentBridge, currency: Currency): Bridg
 export function alertLabel(alerta: InvestmentAlert, nombre: string | null, currency: Currency): string {
   const prefijo = nombre ? `${nombre}: ` : "";
   if (alerta.aviso === "aportes_sin_valor") return `${prefijo}+ ${formatMoney(amountIn(alerta.sinValuar, currency), currency)} sin valuar`;
+  if (alerta.aviso === "precio_pendiente") {
+    const text = "falta actualizar el precio; el último cambio todavía no está en el valor";
+    return nombre ? `${prefijo}${text}` : `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
+  }
   const fecha = formatDayOfMonthLong(alerta.hoyFecha);
   return nombre ? `${prefijo}último valor ${fecha}` : `Último valor: ${fecha}`;
 }

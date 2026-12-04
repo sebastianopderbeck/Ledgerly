@@ -189,6 +189,10 @@ describe("etiquetas", () => {
     expect(alertLabel({ ...alerta, aviso: "valor_viejo" }, null, "ARS")).toBe("Último valor: 15 de octubre");
     expect(alertLabel({ ...alerta, aviso: "valor_viejo" }, "Lemon", "ARS")).toBe("Lemon: último valor 15 de octubre");
     expect(alertLabel(alerta, "Lemon", "ARS")).toBe(`Lemon: + ${formatMoney(500_000, "ARS")} sin valuar`);
+    expect(alertLabel({ ...alerta, aviso: "precio_pendiente" }, "GGAL", "ARS")).toBe(
+      "GGAL: falta actualizar el precio; el último cambio todavía no está en el valor",
+    );
+    expect(alertLabel({ ...alerta, aviso: "precio_pendiente" }, null, "ARS")).toMatch(/^Falta actualizar/);
   });
 
   it("startDateLabel muestra el día del inicio y el año si es de otro", () => {
