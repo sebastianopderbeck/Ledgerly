@@ -1,6 +1,6 @@
 import {
   INSTRUMENT_PRICE_UNIT, holdingOn, isInstrumentAsset,
-  type Currency, type InstrumentAsset, type InstrumentPriceDTO, type InstrumentSource, type InvestmentClass,
+  type Currency, type InstrumentAsset, type InstrumentOptionDTO, type InstrumentPriceDTO, type InstrumentSource, type InvestmentClass,
   type ManualAssetDTO,
 } from "@ledgerly/shared";
 import { ApiError } from "./api/client.js";
@@ -20,6 +20,7 @@ export const INSTRUMENT_LABEL = "Instrumento";
 export const QUANTITY_LABEL = "Cantidad";
 export const BOND_PAYMENTS_NOTE = "Los pagos de renta y amortización todavía no se descuentan: el día de pago el valor baja";
 export const PENDING_SAVE_NOTICE = "Se guardó; el precio se actualiza cuando la fuente responda";
+export const INSTRUMENT_LOCKED_NOTE = "Con instrumento, el tipo y la clase no se pueden cambiar";
 export const AUTOMATIC_VALUE_HINT = "El valor de las inversiones con instrumento se calcula solo";
 
 const CRYPTO_DECIMALS = 8;
@@ -33,6 +34,18 @@ const UNIT_LABELS: Record<Exclude<InstrumentSource, "cripto">, string> = {
   bonos: "nominales",
   acciones: "acciones",
   cedears: "CEDEARs",
+};
+
+export const instrumentOf = ({ instrumento }: InstrumentAsset): InstrumentOptionDTO => ({
+  ticker: instrumento.ticker,
+  fuente: instrumento.fuente,
+});
+
+export type AlertAction = "edit" | "value";
+
+export const alertAction = (assets: ManualAssetDTO[], assetId: string): AlertAction => {
+  const asset = assets.find(({ id }) => id === assetId);
+  return asset !== undefined && isInstrumentAsset(asset) ? "edit" : "value";
 };
 
 export const unitLabel = (fuente: InstrumentSource, ticker: string): string =>

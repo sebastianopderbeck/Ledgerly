@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import type { InstrumentAsset, ManualAssetDTO } from "@ledgerly/shared";
 import { formatMoney } from "./format.js";
 import {
-  formatQuantity, holdingHint, holdingLabel, manualValueAssets, parseQuantityInput, proposedQuantity, quantityInput, quantityValue,
+  alertAction, instrumentOf, formatQuantity, holdingHint, holdingLabel, manualValueAssets, parseQuantityInput, proposedQuantity, quantityInput, quantityValue,
   quoteHint, showsBondPaymentsNote, unitLabel,
 } from "./instruments.js";
 
@@ -116,5 +116,19 @@ describe("manualValueAssets y showsBondPaymentsNote", () => {
     expect(showsBondPaymentsNote("bonos", [manual])).toBe(false);
     expect(showsBondPaymentsNote("acciones", [bono])).toBe(false);
     expect(showsBondPaymentsNote(null, [bono])).toBe(false);
+  });
+});
+
+describe("alertAction", () => {
+  it("una inversión con instrumento se edita y una manual pide valor", () => {
+    expect(alertAction([manual, instrumentAsset()], "i")).toBe("edit");
+    expect(alertAction([manual, instrumentAsset()], "m")).toBe("value");
+    expect(alertAction([manual], "inexistente")).toBe("value");
+  });
+});
+
+describe("instrumentOf", () => {
+  it("toma el ticker y la fuente del activo", () => {
+    expect(instrumentOf(instrumentAsset())).toEqual({ ticker: "GGAL", fuente: "acciones" });
   });
 });
