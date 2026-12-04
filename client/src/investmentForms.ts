@@ -143,10 +143,15 @@ export function movementQuantityHint(
   tipo: InvestmentMovementType,
   fecha: string,
   quote: InstrumentPriceDTO | undefined,
+  corrigiendoId: string | null = null,
 ): string {
+  const withoutCorrected: InstrumentAsset = {
+    ...asset,
+    movimientos: asset.movimientos.filter(({ id }) => id !== corrigiendoId),
+  };
   const parts = [
     ...(quote ? [quoteHint(quote, asset.moneda)] : []),
-    ...(tipo === "retiro" ? [holdingHint(asset, fecha)] : []),
+    ...(tipo === "retiro" ? [holdingHint(withoutCorrected, fecha)] : []),
   ];
   return parts.join(" · ");
 }
@@ -162,7 +167,7 @@ export function movementRequest(
   const asset = findAsset(assets, draft.assetId);
   const base = { fecha: draft.fecha, tipo: draft.tipo, monto };
   if (asset && isInstrumentAsset(asset)) {
-    const cantidad = quantityValue(draft.cantidadEditada, draft.cantidad, propuesta);
+    const cantidad = quantityValue(draft.cantidadEditada, draft.cantidad, propuesta, asset.instrumento.fuente);
     return cantidad === null ? null : { id: draft.assetId, body: { ...base, cantidad } };
   }
   const valor = draft.valor.trim() === "" ? undefined : parseMoneyInput(draft.valor);

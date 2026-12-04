@@ -3,7 +3,7 @@ import {
   type AssetValuationDTO, type Currency, type InstrumentAsset, type InstrumentOptionDTO, type InvestmentClass, type InvestmentMovementDTO, type ManualAssetCreateDTO, type ManualAssetDTO, type ManualAssetType,
   type ManualAssetUpdateDTO, type NetWorthDTO, type NetWorthItemDTO, type NetWorthMonthDTO, type NetWorthTotals,
 } from "@ledgerly/shared";
-import { formatQuantity, quantityValue, type InstrumentPriceQuery } from "./instruments.js";
+import { formatQuantity, parseQuantityInput, quantityValue, type InstrumentPriceQuery } from "./instruments.js";
 import { formatMoneyInput, parseMoneyInput } from "./moneyInput.js";
 
 export type AssetOrigin = "tenia" | "ahora";
@@ -234,7 +234,7 @@ export function assetPriceQuery(draft: AssetDraft, today: string): InstrumentPri
 }
 
 const instrumentAssetRequest = (draft: AssetDraft, asset: InstrumentAsset, nombre: string): AssetRequest | null => {
-  const cantidadInicial = parseMoneyInput(draft.cantidadInicial);
+  const cantidadInicial = parseQuantityInput(draft.cantidadInicial, asset.instrumento.fuente);
   if (cantidadInicial === null || cantidadInicial < 0) return null;
   const body = instrumentUpdateBody(asset, nombre, cantidadInicial);
   return Object.keys(body).length > 0 ? { kind: "update", id: asset.id, body } : null;
@@ -254,7 +254,10 @@ export function assetRequest(
   if (draft.tipo === INVESTMENT && draft.clase === null) return null;
   const valuacion = { fecha: draft.fecha, monto };
   if (!asset) {
-    const body = createBody(draft, nombre, valuacion, quantityValue(draft.cantidadEditada, draft.cantidad, propuesta));
+    const cantidad = draft.instrumento === null
+      ? null
+      : quantityValue(draft.cantidadEditada, draft.cantidad, propuesta, draft.instrumento.fuente);
+    const body = createBody(draft, nombre, valuacion, cantidad);
     return body ? { kind: "create", body } : null;
   }
   const body = updateBody(draft, asset, nombre, valuacion, today);

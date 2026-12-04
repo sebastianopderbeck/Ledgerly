@@ -23,6 +23,7 @@ export const AUTOMATIC_VALUE_HINT = "El valor de las inversiones con instrumento
 
 const CRYPTO_DECIMALS = 8;
 const CRYPTO_FACTOR = 10 ** CRYPTO_DECIMALS;
+const CRYPTO_FLOOR_EPSILON = 1e-6;
 
 const WHOLE_FORMAT = new Intl.NumberFormat("es-AR", { maximumFractionDigits: 0 });
 const CRYPTO_FORMAT = new Intl.NumberFormat("es-AR", { maximumFractionDigits: CRYPTO_DECIMALS });
@@ -43,7 +44,7 @@ export function proposedQuantity(
 ): number | null {
   if (monto === null || quote === undefined || quote.precio <= 0) return null;
   const raw = monto / (quote.precio / quote.unidad);
-  const quantity = fuente === "cripto" ? Math.floor(raw * CRYPTO_FACTOR) / CRYPTO_FACTOR : Math.floor(raw);
+  const quantity = fuente === "cripto" ? Math.floor(raw * CRYPTO_FACTOR + CRYPTO_FLOOR_EPSILON) / CRYPTO_FACTOR : Math.floor(raw);
   return quantity > 0 ? quantity : null;
 }
 
@@ -60,8 +61,21 @@ export const quantityInput = (
   return propuesta === null ? "" : formatQuantity(propuesta, fuente);
 };
 
-export function quantityValue(editada: boolean, texto: string, propuesta: number | null): number | null {
-  const value = editada ? parseMoneyInput(texto) : propuesta;
+const SINGLE_DOT_DECIMAL = /^\d+\.\d+$/;
+
+export function parseQuantityInput(texto: string, fuente: InstrumentSource): number | null {
+  const compact = texto.replace(/\s/g, "");
+  if (fuente === "cripto" && !compact.includes(",") && SINGLE_DOT_DECIMAL.test(compact)) return Number(compact);
+  return parseMoneyInput(texto);
+}
+
+export function quantityValue(
+  editada: boolean,
+  texto: string,
+  propuesta: number | null,
+  fuente: InstrumentSource,
+): number | null {
+  const value = editada ? parseQuantityInput(texto, fuente) : propuesta;
   return value !== null && value > 0 ? value : null;
 }
 

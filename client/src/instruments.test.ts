@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import type { InstrumentAsset, ManualAssetDTO } from "@ledgerly/shared";
 import { formatMoney } from "./format.js";
 import {
-  formatQuantity, holdingHint, holdingLabel, manualValueAssets, proposedQuantity, quantityInput, quantityValue,
+  formatQuantity, holdingHint, holdingLabel, manualValueAssets, parseQuantityInput, proposedQuantity, quantityInput, quantityValue,
   quoteHint, showsBondPaymentsNote, unitLabel,
 } from "./instruments.js";
 
@@ -23,6 +23,7 @@ describe("proposedQuantity", () => {
     expect(proposedQuantity(1000, { fecha: "2026-12-03", precio: 50.19, unidad: 100 }, "bonos")).toBe(1992);
     expect(proposedQuantity(500_000, { fecha: "2026-12-03", precio: 4625, unidad: 1 }, "acciones")).toBe(108);
     expect(proposedQuantity(100, { fecha: "2026-12-03", precio: 49_610, unidad: 1 }, "cripto")).toBe(0.00201572);
+    expect(proposedQuantity(29, { fecha: "2026-12-03", precio: 100, unidad: 1 }, "cripto")).toBe(0.29);
   });
 
   it("es null si falta el monto o la cotización, o si no alcanza para una unidad", () => {
@@ -34,16 +35,30 @@ describe("proposedQuantity", () => {
 
 describe("cantidad editada", () => {
   it("pisa la propuesta", () => {
-    expect(quantityValue(true, "0,5", 3)).toBe(0.5);
-    expect(quantityValue(false, "", 3)).toBe(3);
-    expect(quantityValue(true, "", 3)).toBeNull();
-    expect(quantityValue(false, "", null)).toBeNull();
+    expect(quantityValue(true, "0,5", 3, "cripto")).toBe(0.5);
+    expect(quantityValue(false, "", 3, "acciones")).toBe(3);
+    expect(quantityValue(true, "", 3, "acciones")).toBeNull();
+    expect(quantityValue(false, "", null, "acciones")).toBeNull();
+    expect(quantityValue(true, "0.005", null, "cripto")).toBe(0.005);
   });
 
   it("quantityInput muestra el texto tipeado o la propuesta formateada", () => {
     expect(quantityInput(true, "12", 3, "acciones")).toBe("12");
     expect(quantityInput(false, "", 1992, "bonos")).toBe(formatQuantity(1992, "bonos"));
     expect(quantityInput(false, "", null, "bonos")).toBe("");
+  });
+});
+
+describe("parseQuantityInput", () => {
+  it("en cripto un punto solo es el separador decimal", () => {
+    expect(parseQuantityInput("0.005", "cripto")).toBe(0.005);
+    expect(parseQuantityInput("0,005", "cripto")).toBe(0.005);
+    expect(parseQuantityInput("1.234,5", "cripto")).toBe(1234.5);
+  });
+
+  it("en el resto el punto sigue siendo de miles", () => {
+    expect(parseQuantityInput("1.500", "acciones")).toBe(1500);
+    expect(parseQuantityInput("12.000", "bonos")).toBe(12000);
   });
 });
 

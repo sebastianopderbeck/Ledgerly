@@ -278,4 +278,17 @@ describe("instrumentAssetOf y movementQuantityHint", () => {
     expect(movementQuantityHint(GGAL, "retiro", "2026-12-01", undefined)).toBe("Tenías 15 acciones");
     expect(movementQuantityHint(GGAL, "aporte", "2026-12-01", undefined)).toBe("");
   });
+
+  it("al corregir un retiro la tenencia no cuenta el movimiento corregido", () => {
+    const withMovements: InstrumentAsset = {
+      ...GGAL,
+      instrumento: { ...GGAL.instrumento, cantidadInicial: 0 },
+      movimientos: [
+        { id: "m-aporte", fecha: "2026-11-01", tipo: "aporte", monto: 1, cantidad: 129 },
+        { id: "m-retiro", fecha: "2026-11-15", tipo: "retiro", monto: 1, cantidad: 80 },
+      ],
+    };
+    expect(movementQuantityHint(withMovements, "retiro", "2026-12-01", undefined)).toBe("Tenías 49 acciones");
+    expect(movementQuantityHint(withMovements, "retiro", "2026-12-01", undefined, "m-retiro")).toBe("Tenías 129 acciones");
+  });
 });

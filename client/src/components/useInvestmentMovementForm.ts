@@ -55,7 +55,7 @@ export const useInvestmentMovementForm = (
   const quantityText = instrumentAsset
     ? quantityInput(draft.cantidadEditada, draft.cantidad, propuesta, instrumentAsset.instrumento.fuente)
     : "";
-  const quantityHint = instrumentAsset ? movementQuantityHint(instrumentAsset, draft.tipo, draft.fecha, quote) : "";
+  const quantityHint = instrumentAsset ? movementQuantityHint(instrumentAsset, draft.tipo, draft.fecha, quote, corrigiendo?.id ?? null) : "";
   const blockedByQuote = instrumentAsset !== null && (quoteError !== null || quoteLoading);
   const builtRequest = useMemo(() => movementRequest(draft, today, assets, propuesta), [draft, today, assets, propuesta]);
   const builtUpdateRequest = useMemo(
