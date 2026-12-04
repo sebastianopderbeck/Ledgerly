@@ -4,7 +4,7 @@ import { buildInvestments, firstInvestmentDate, investmentAssets, investmentRate
 
 const MEP = new Map([
   ["2025-12-15", 900], ["2025-12-20", 950], ["2026-01-01", 1000], ["2026-01-05", 1000], ["2026-06-10", 1200],
-  ["2026-10-15", 1400], ["2026-11-30", 1500], ["2026-12-01", 1500],
+  ["2026-10-15", 1400], ["2026-11-23", 1480], ["2026-11-24", 1490], ["2026-11-30", 1500], ["2026-12-01", 1500],
 ]);
 const DESDE = "2026-01-01";
 const HASTA = "2026-12-01";
@@ -13,11 +13,11 @@ const MEP_HASTA = { fecha: "2026-11-28", valor: 1500 };
 type AssetFields = Partial<ManualAssetDTO> & Pick<ManualAssetDTO, "id">;
 
 const asset = (fields: AssetFields): ManualAssetDTO => ({
-  nombre: fields.id, tipo: "inversion", moneda: "ARS", clase: "bonos", valuaciones: [], movimientos: [], ...fields,
+  nombre: fields.id, tipo: "inversion", moneda: "ARS", clase: "bonos", valuaciones: [], movimientos: [], instrumento: null, ...fields,
 });
 
 const mov = (id: string, fecha: string, tipo: InvestmentMovementDTO["tipo"], monto: number): InvestmentMovementDTO =>
-  ({ id, fecha, tipo, monto });
+  ({ id, fecha, tipo, monto, cantidad: null });
 
 const bonos = asset({
   id: "bonos", clase: "bonos", moneda: "ARS",
@@ -102,6 +102,33 @@ describe("buildInvestments: avisos", () => {
       id: "a", valuaciones: [{ fecha: "2026-01-01", monto: 100 }, { fecha: "2026-10-15", monto: 120 }],
     })]);
     expect(clase.avisos).toEqual(["valor_viejo"]);
+  });
+
+  const withInstrument = (ultimaFecha: string | null, pendiente: boolean): ManualAssetDTO => asset({
+    id: "ggal", valuaciones: [{ fecha: "2026-01-01", monto: 100 }, { fecha: "2026-12-01", monto: 120 }],
+    instrumento: {
+      ticker: "GGAL", fuente: "acciones", cantidadInicial: 10, desde: "2026-01-01", pendiente,
+      ultimoPrecio: ultimaFecha ? { fecha: ultimaFecha, precio: 12 } : null,
+    },
+  });
+
+  it("una inversión con instrumento pendiente avisa precio_pendiente", () => {
+    const resultado = buildInvestments([withInstrument("2026-12-01", true)], DESDE, HASTA, MEP, MEP_HASTA);
+    expect(resultado.clases[0].alertas).toEqual([
+      expect.objectContaining({ aviso: "precio_pendiente", activoId: "ggal", hoyFecha: "2026-12-01" }),
+    ]);
+    expect(resultado.total.avisos).toContain("precio_pendiente");
+  });
+
+  it("valor_viejo de un instrumento mira la fecha del precio con 7 días", () => {
+    const viejo = onlyClass([withInstrument("2026-11-23", false)]);
+    expect(viejo.alertas).toEqual([expect.objectContaining({ aviso: "valor_viejo", hoyFecha: "2026-11-23" })]);
+    expect(onlyClass([withInstrument("2026-11-24", false)]).avisos).toEqual([]);
+  });
+
+  it("una manual con valuación de hace 8 días no avisa", () => {
+    const manual = asset({ id: "m", valuaciones: [{ fecha: "2026-01-01", monto: 100 }, { fecha: "2026-11-23", monto: 120 }] });
+    expect(onlyClass([manual]).avisos).toEqual([]);
   });
 });
 

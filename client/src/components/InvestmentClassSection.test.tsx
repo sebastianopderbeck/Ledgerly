@@ -1,10 +1,11 @@
 import { describe, it, expect, afterEach, vi } from "vitest";
 import { cleanup, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import type { InvestmentClassBridge, ManualAssetDTO } from "@ledgerly/shared";
 import { formatMoney } from "../format.js";
 import { renderWithProviders } from "../testing/renderWithProviders.js";
 import { emulateMobile } from "../testing/viewport.js";
-import { BINANCE, BONOS, bridge, classBridge, money } from "../testing/investmentFixtures.js";
+import { BINANCE, BONOS, bridge, classBridge, money, shown } from "../testing/investmentFixtures.js";
 import { InvestmentClassSection } from "./InvestmentClassSection.js";
 
 afterEach(() => {
@@ -29,7 +30,7 @@ const TOTAL = bridge({ avisos: ["aportes_sin_valor", "valor_viejo"], sinValuar: 
 const setup = () => {
   const handlers = { onEditAsset: vi.fn(), onAddValue: vi.fn() };
   renderWithProviders(
-    <InvestmentClassSection clases={CLASES} total={TOTAL} assets={[BONOS, BINANCE, VIEJA]} currency="ARS" desde="2026-01-01" {...handlers} />,
+    <InvestmentClassSection clases={CLASES} total={TOTAL} assets={[BONOS, BINANCE, VIEJA]} currency="ARS" desde="2026-01-01" today="2026-12-03" {...handlers} />,
   );
   return handlers;
 };
@@ -74,7 +75,7 @@ describe("InvestmentClassSection", () => {
       { aviso: "valor_viejo", activoId: "a-lemon", hoyFecha: "2026-10-15", sinValuar: money(0) },
     ]);
     renderWithProviders(
-      <InvestmentClassSection clases={[cripto]} total={bridge()} assets={[BINANCE, LEMON]} currency="ARS" desde="2026-01-01" onEditAsset={vi.fn()} onAddValue={onAddValue} />,
+      <InvestmentClassSection clases={[cripto]} total={bridge()} assets={[BINANCE, LEMON]} currency="ARS" desde="2026-01-01" today="2026-12-03" onEditAsset={vi.fn()} onAddValue={onAddValue} />,
     );
     await userEvent.click(screen.getByRole("button", { name: "Lemon: último valor 15 de octubre" }));
     expect(onAddValue).toHaveBeenCalledWith("a-lemon");
@@ -85,5 +86,43 @@ describe("InvestmentClassSection", () => {
     setup();
     expect(screen.queryByRole("table")).not.toBeInTheDocument();
     expect(screen.getAllByRole("article").map((card) => card.getAttribute("aria-label"))).toEqual(["Bonos", "Cripto", "Otras", "Total"]);
+  });
+
+  describe("con instrumento", () => {
+    const GGAL: ManualAssetDTO = {
+      ...BONOS, id: "a-ggal", nombre: "GGAL", clase: "acciones", movimientos: [],
+      instrumento: {
+        ticker: "GGAL", fuente: "acciones", desde: "2026-06-10", cantidadInicial: 108,
+        ultimoPrecio: { fecha: "2026-12-03", precio: 4625 }, pendiente: false,
+      },
+    };
+    const AL30: ManualAssetDTO = {
+      ...GGAL, id: "a-al30", nombre: "AL30", clase: "bonos",
+      instrumento: { ...GGAL.instrumento!, ticker: "AL30", fuente: "bonos", cantidadInicial: 50, ultimoPrecio: null },
+    };
+
+    const renderInstruments = (clases: InvestmentClassBridge[], assets: ManualAssetDTO[]) => {
+      const handlers = { onEditAsset: vi.fn(), onAddValue: vi.fn() };
+      renderWithProviders(
+        <InvestmentClassSection clases={clases} total={bridge()} assets={assets} currency="ARS" desde="2026-01-01" today="2026-12-03" {...handlers} />,
+      );
+      return handlers;
+    };
+
+    it("muestra tenencia y precio, y la nota de bonos", () => {
+      renderInstruments([classBridge("acciones", ["a-ggal"]), classBridge("bonos", ["a-al30"])], [GGAL, AL30]);
+      const rows = within(screen.getByRole("table")).getAllByRole("row");
+      expect(shown(rows[1].textContent ?? "")).toContain(`108 GGAL · ${shown(formatMoney(4625, "ARS"))} al 03/12`);
+      expect(rows[1]).not.toHaveTextContent("todavía no se descuentan");
+      expect(rows[2]).toHaveTextContent("Los pagos de renta y amortización todavía no se descuentan: el día de pago el valor baja");
+    });
+
+    it("el chip de un aviso de instrumento abre el editor", async () => {
+      const alerta = { aviso: "precio_pendiente" as const, activoId: "a-ggal", hoyFecha: "2026-12-03", sinValuar: money(0) };
+      const { onEditAsset, onAddValue } = renderInstruments([classBridge("acciones", ["a-ggal"], {}, [alerta])], [GGAL]);
+      await userEvent.click(screen.getByRole("button", { name: "Falta actualizar el precio; el último cambio todavía no está en el valor" }));
+      expect(onEditAsset).toHaveBeenCalledWith("a-ggal");
+      expect(onAddValue).not.toHaveBeenCalled();
+    });
   });
 });

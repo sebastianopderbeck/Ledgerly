@@ -14,7 +14,7 @@ afterEach(() => {
 const TODAY = "2026-10-03";
 
 const ahorros: ManualAssetDTO = {
-  id: "a-ahorros", nombre: "Ahorros", tipo: "ahorro", moneda: "USD", clase: null, movimientos: [],
+  id: "a-ahorros", nombre: "Ahorros", tipo: "ahorro", moneda: "USD", clase: null, movimientos: [], instrumento: null,
   valuaciones: [{ fecha: "2026-08-01", monto: 4000 }, { fecha: "2026-10-01", monto: 5000 }],
 };
 
@@ -24,9 +24,10 @@ const binance: ManualAssetDTO = {
   id: "a-bin", nombre: "Binance", tipo: "inversion", moneda: "USD", clase: "cripto",
   valuaciones: [{ fecha: "2026-06-10", monto: 3000 }],
   movimientos: [
-    { id: "m1", fecha: "2026-06-10", tipo: "aporte", monto: 500 },
-    { id: "m2", fecha: "2026-07-01", tipo: "retiro", monto: 100 },
+    { id: "m1", fecha: "2026-06-10", tipo: "aporte", monto: 500, cantidad: null },
+    { id: "m2", fecha: "2026-07-01", tipo: "retiro", monto: 100, cantidad: null },
   ],
+  instrumento: null,
 };
 
 interface SetupOptions {
@@ -193,7 +194,7 @@ describe("ManualAssetEditor para inversiones", () => {
     expect(within(sheet).queryByRole("group", { name: "origen" })).not.toBeInTheDocument();
     const list = within(sheet).getByRole("list", { name: "aportes y retiros" });
     expect(within(list).getAllByRole("listitem")).toHaveLength(2);
-    await userEvent.click(within(sheet).getByRole("button", { name: "borrar retiro del 2026-07-01" }));
+    await userEvent.click(within(sheet).getByRole("button", { name: /^borrar retiro del 2026-07-01/ }));
     expect(onDeleteMovement).toHaveBeenCalledWith("m2");
   });
 
@@ -206,5 +207,132 @@ describe("ManualAssetEditor para inversiones", () => {
     await userEvent.click(within(sheet).getByRole("combobox", { name: "Clase" }));
     await userEvent.click(await screen.findByRole("option", { name: "Bonos" }));
     expect(within(sheet).getByRole("button", { name: "Guardar" })).toBeEnabled();
+  });
+});
+
+describe("ManualAssetEditor con instrumento", () => {
+  const GGAL = { ticker: "GGAL", fuente: "acciones" } as const;
+
+  const jsonResponse = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
+
+  const stubFetch = (price: () => Response) => {
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => (url.includes("/price")
+      ? price()
+      : jsonResponse([GGAL, { ticker: "YPFD", fuente: "acciones" }]))));
+  };
+
+  const priceOk = () => jsonResponse({ fecha: "2026-12-03", precio: 4625, unidad: 1 });
+
+  const pickInstrument = async (sheet: HTMLElement) => {
+    await userEvent.click(within(sheet).getByRole("combobox", { name: "Tipo" }));
+    await userEvent.click(await screen.findByRole("option", { name: "Inversiones" }));
+    await userEvent.click(within(sheet).getByRole("combobox", { name: "Clase" }));
+    await userEvent.click(await screen.findByRole("option", { name: "Acciones" }));
+    await userEvent.click(within(sheet).getByRole("combobox", { name: "Instrumento" }));
+    await userEvent.click(await screen.findByRole("option", { name: "GGAL" }));
+  };
+
+  const instrumentAsset: ManualAssetDTO = {
+    id: "a-ggal", nombre: "GGAL", tipo: "inversion", moneda: "ARS", clase: "acciones", movimientos: [],
+    valuaciones: [{ fecha: "2026-06-10", monto: 3000 }, { fecha: "2026-07-10", monto: 3500 }],
+    instrumento: { ticker: "GGAL", fuente: "acciones", desde: "2026-06-10", cantidadInicial: 40, ultimoPrecio: null, pendiente: false },
+  };
+
+  it("al elegir un instrumento propone la cantidad con el precio del día", async () => {
+    stubFetch(priceOk);
+    const { sheet, onSave } = setup();
+    await pickInstrument(sheet);
+    await userEvent.type(within(sheet).getByRole("textbox", { name: "Valor en pesos" }), "500.000");
+    expect(await within(sheet).findByDisplayValue("108")).toBeInTheDocument();
+    expect(within(sheet).getByRole("textbox", { name: "Cantidad" })).toHaveValue("108");
+    expect(await within(sheet).findByText(/cierre del 03\/12/)).toBeInTheDocument();
+    await userEvent.click(within(sheet).getByRole("button", { name: "Guardar" }));
+    expect(onSave).toHaveBeenCalledWith({
+      kind: "create",
+      body: {
+        nombre: "GGAL", tipo: "inversion", moneda: "ARS", clase: "acciones",
+        valuacion: { fecha: YEAR_START, monto: 500000 },
+        instrumento: { ticker: "GGAL", fuente: "acciones", cantidad: 108 },
+      },
+    });
+  });
+
+  it("si edito la cantidad no se recalcula al cambiar el monto", async () => {
+    stubFetch(priceOk);
+    const { sheet } = setup();
+    await pickInstrument(sheet);
+    const value = within(sheet).getByRole("textbox", { name: "Valor en pesos" });
+    await userEvent.type(value, "500.000");
+    await within(sheet).findByDisplayValue("108");
+    const quantity = within(sheet).getByRole("textbox", { name: "Cantidad" });
+    await userEvent.clear(quantity);
+    await userEvent.type(quantity, "100");
+    await userEvent.type(value, "0");
+    expect(quantity).toHaveValue("100");
+  });
+
+  it("un instrumento sin historial avisa y no deja guardar con instrumento", async () => {
+    stubFetch(() => jsonResponse({ error: "Ese instrumento no tiene precios para esa fecha" }, 404));
+    const { sheet } = setup();
+    await pickInstrument(sheet);
+    await userEvent.type(within(sheet).getByRole("textbox", { name: "Valor en pesos" }), "500.000");
+    expect(await within(sheet).findByText("Ese instrumento no tiene precios para esa fecha")).toBeInTheDocument();
+    await userEvent.type(within(sheet).getByRole("textbox", { name: "Cantidad" }), "100");
+    expect(within(sheet).getByRole("button", { name: "Guardar" })).toBeDisabled();
+  });
+
+  it("con la fuente caída se guarda la cantidad escrita a mano", async () => {
+    stubFetch(() => jsonResponse({ error: "La fuente de precios no responde" }, 503));
+    const { sheet, onSave } = setup();
+    await pickInstrument(sheet);
+    await userEvent.type(within(sheet).getByRole("textbox", { name: "Valor en pesos" }), "500.000");
+    expect(await within(sheet).findByText("La fuente de precios no responde")).toBeInTheDocument();
+    expect(within(sheet).getByRole("button", { name: "Guardar" })).toBeDisabled();
+    await userEvent.type(within(sheet).getByRole("textbox", { name: "Cantidad" }), "100");
+    await userEvent.click(within(sheet).getByRole("button", { name: "Guardar" }));
+    expect(onSave).toHaveBeenCalledWith({
+      kind: "create",
+      body: {
+        nombre: "GGAL", tipo: "inversion", moneda: "ARS", clase: "acciones",
+        valuacion: { fecha: YEAR_START, monto: 500000 },
+        instrumento: { ticker: "GGAL", fuente: "acciones", cantidad: 100 },
+      },
+    });
+  });
+
+  it("con el precio cargando se puede guardar la cantidad escrita a mano", async () => {
+    vi.stubGlobal("fetch", vi.fn((url: string) => (url.includes("/price")
+      ? new Promise<Response>(() => undefined)
+      : Promise.resolve(jsonResponse([GGAL])))));
+    const { sheet } = setup();
+    await pickInstrument(sheet);
+    await userEvent.type(within(sheet).getByRole("textbox", { name: "Valor en pesos" }), "500.000");
+    await userEvent.type(within(sheet).getByRole("textbox", { name: "Cantidad" }), "100");
+    expect(within(sheet).getByRole("button", { name: "Guardar" })).toBeEnabled();
+  });
+
+  it("editar una inversión con instrumento bloquea tipo y clase y lo avisa", () => {
+    stubFetch(priceOk);
+    const { sheet } = setup({ asset: instrumentAsset });
+    expect(within(sheet).getByRole("combobox", { name: "Tipo" })).toHaveAttribute("aria-disabled", "true");
+    expect(within(sheet).getByRole("combobox", { name: "Clase" })).toHaveAttribute("aria-disabled", "true");
+    expect(within(sheet).getByText("Con instrumento, el tipo y la clase no se pueden cambiar")).toBeInTheDocument();
+  });
+
+  it("un activo manual no muestra el aviso de tipo y clase", () => {
+    stubFetch(priceOk);
+    const { sheet } = setup({ asset: ahorros });
+    expect(within(sheet).queryByText("Con instrumento, el tipo y la clase no se pueden cambiar")).not.toBeInTheDocument();
+  });
+
+  it("editar una inversión con instrumento no muestra monto ni borrar valores", () => {
+    stubFetch(priceOk);
+    const { sheet } = setup({ asset: instrumentAsset });
+    expect(within(sheet).getByRole("combobox", { name: "Instrumento" })).toBeDisabled();
+    expect(within(sheet).queryByRole("textbox", { name: "Valor en pesos" })).not.toBeInTheDocument();
+    expect(within(sheet).queryByLabelText("Fecha de valuación")).not.toBeInTheDocument();
+    expect(within(sheet).getByRole("textbox", { name: "Cantidad inicial" })).toHaveValue("40");
+    expect(within(sheet).getByRole("list", { name: "valuaciones" })).toBeInTheDocument();
+    expect(within(sheet).queryByRole("button", { name: /borrar valuación/ })).not.toBeInTheDocument();
   });
 });

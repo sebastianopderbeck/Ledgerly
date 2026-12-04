@@ -1,12 +1,14 @@
 import { useCallback, useMemo, useState } from "react";
 import type { Currency, InvestmentsDTO, ManualAssetDTO, MonthlyArsDTO } from "@ledgerly/shared";
 import { useCashFlow, useInflation, useInvestments, useTradingFlows } from "../api/hooks.js";
+import { usePendingPriceNotice, type PendingPriceNotice } from "../components/usePendingPriceNotice.js";
 import { useGlobalFilters } from "../filters/useGlobalFilters.js";
 import {
   bridgeSteps, fundingSummary, investmentPeriod, investmentYears, periodInflation, yearStartOf, type BridgeStep,
   type FundingSummary,
 } from "../investments.js";
 import { todayIso } from "../isoDate.js";
+import { manualValueAssets } from "../instruments.js";
 
 interface ValueSheetTarget {
   open: boolean;
@@ -29,6 +31,8 @@ export interface InvestmentsPageState {
   valueTarget: ValueSheetTarget;
   openMovement: () => void;
   closeMovement: () => void;
+  canRecordValue: boolean;
+  priceNotice: PendingPriceNotice;
   openValue: (assetId?: string) => void;
   closeValue: () => void;
 }
@@ -59,6 +63,9 @@ export const useInvestmentsPage = (): InvestmentsPageState => {
   const inflacion = data && inflation ? periodInflation(inflation, data.desde, data.hasta) : null;
   const yearOptions = useMemo(() => investmentYears(assets), [assets]);
 
+  const priceNotice = usePendingPriceNotice();
+  const canRecordValue = useMemo(() => manualValueAssets(assets).length > 0, [assets]);
+
   const openMovement = useCallback(() => setMovementOpen(true), []);
   const closeMovement = useCallback(() => setMovementOpen(false), []);
   const openValue = useCallback((assetId?: string) => setValueTarget({ open: true, assetId }), []);
@@ -66,6 +73,6 @@ export const useInvestmentsPage = (): InvestmentsPageState => {
 
   return {
     data, isLoading, error, assets, currency, today, yearStart: yearStartOf(yearSelection, today), yearOptions,
-    funding, steps, inflacion, movementOpen, valueTarget, openMovement, closeMovement, openValue, closeValue,
+    funding, steps, inflacion, movementOpen, valueTarget, canRecordValue, priceNotice, openMovement, closeMovement, openValue, closeValue,
   };
 };

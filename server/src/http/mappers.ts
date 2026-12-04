@@ -1,5 +1,5 @@
 import type {
-  AutoCouponDTO, BudgetDTO, CategoryRuleDTO, FixedServiceCadencia, FixedServiceDTO, ImportedFileDTO, InflationRateDTO, InvestmentMovementDTO, ManualAssetDTO, MortgageCouponDTO, PayslipDTO, StatementDTO, TransactionDTO,
+  AssetInstrumentDTO, AutoCouponDTO, BudgetDTO, CategoryRuleDTO, FixedServiceCadencia, FixedServiceDTO, ImportedFileDTO, InflationRateDTO, InvestmentMovementDTO, ManualAssetDTO, MortgageCouponDTO, PayslipDTO, StatementDTO, TransactionDTO,
 } from "@ledgerly/shared";
 import type {
   AutoCouponDoc, BudgetDoc, CategoryRuleDoc, FixedServiceDoc, InflationRateDoc, ManualAssetDoc, MortgageCouponDoc, PayslipDoc, StatementDoc, TradingImportDoc, TransactionDoc,
@@ -204,8 +204,21 @@ export function toManualAssetDTO(doc: HydratedDocument<ManualAssetDoc>): ManualA
         fecha: movimiento.fecha,
         tipo: movimiento.tipo as InvestmentMovementDTO["tipo"],
         monto: movimiento.monto,
+        cantidad: movimiento.cantidad ?? null,
       }))
       .sort((a, b) => a.fecha.localeCompare(b.fecha)),
+    instrumento: doc.instrumento
+      ? {
+          ticker: doc.instrumento.ticker,
+          fuente: doc.instrumento.fuente as AssetInstrumentDTO["fuente"],
+          cantidadInicial: doc.instrumento.cantidadInicial,
+          desde: doc.instrumento.desde,
+          ultimoPrecio: doc.instrumento.ultimoPrecio
+            ? { fecha: doc.instrumento.ultimoPrecio.fecha, precio: doc.instrumento.ultimoPrecio.precio }
+            : null,
+          pendiente: doc.instrumento.pendiente,
+        }
+      : null,
   };
 }
 

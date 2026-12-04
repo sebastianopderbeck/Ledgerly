@@ -7,6 +7,7 @@ import { MAIL_TIME_ZONE, dayOfMonthIn, isScheduledDay, parseMailSchedule } from 
 import { describeMissing, readMailSourceSetup } from "../../mail/mailSources.js";
 import { runMailSync } from "../../mail/syncMail.js";
 import { backfillMacro } from "../../import/backfillMacro.js";
+import { refreshInstrumentAssets } from "../../import/refreshInstruments.js";
 
 export interface CronDeps {
   env: NodeJS.ProcessEnv;
@@ -34,7 +35,9 @@ export function createCronRouter({ env, ownerEmail, now }: CronDeps): Router {
 
   router.get("/macro", asyncHandler(async (req, res) => {
     requireCronSecret(req);
-    res.json(await backfillMacro());
+    const series = await backfillMacro();
+    const hoy = now().toISOString().slice(0, 10);
+    res.json({ ...series, inversiones: await refreshInstrumentAssets({}, { hoy, live: false }) });
   }));
 
   router.get("/mail/:source", asyncHandler(async (req, res) => {

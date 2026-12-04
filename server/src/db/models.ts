@@ -217,7 +217,23 @@ const investmentMovementSchema = new Schema({
   fecha: { type: String, required: true },
   tipo: { type: String, required: true, enum: ["aporte", "retiro"] },
   monto: { type: Number, required: true, min: 0 },
+  cantidad: { type: Number, min: 0 },
 });
+
+const assetInstrumentSchema = new Schema(
+  {
+    ticker: { type: String, required: true },
+    fuente: { type: String, required: true, enum: ["bonos", "acciones", "cedears", "cripto"] },
+    cantidadInicial: { type: Number, required: true, min: 0 },
+    desde: { type: String, required: true },
+    ultimoPrecio: {
+      type: new Schema({ fecha: { type: String, required: true }, precio: { type: Number, required: true } }, { _id: false }),
+      default: null,
+    },
+    pendiente: { type: Boolean, default: false },
+  },
+  { _id: false },
+);
 
 const manualAssetSchema = new Schema(
   {
@@ -228,6 +244,7 @@ const manualAssetSchema = new Schema(
     clase: { type: String, enum: ["bonos", "acciones", "cripto", null], default: null },
     valuaciones: { type: [assetValuationSchema], default: [] },
     movimientos: { type: [investmentMovementSchema], default: [] },
+    instrumento: { type: assetInstrumentSchema, default: null },
   },
   { timestamps: true },
 );

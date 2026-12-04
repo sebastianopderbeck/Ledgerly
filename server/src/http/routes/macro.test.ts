@@ -12,11 +12,13 @@ vi.mock("../../fx/macroSources.js", () => ({
 }));
 vi.mock("../../fx/inflationRate.js", () => ({ fetchInflationSeries: vi.fn() }));
 vi.mock("../../fx/dollarRate.js", () => ({ fetchOficialRate: vi.fn() }));
+vi.mock("../../import/refreshInstruments.js", () => ({ refreshInstrumentAssets: vi.fn() }));
 
 import { fetchMepSeries, fetchOficialSeries, fetchRem12mSeries, fetchTasa30Series, fetchUvaSeries } from "../../fx/macroSources.js";
 import { fetchInflationSeries } from "../../fx/inflationRate.js";
 import { fetchOficialRate } from "../../fx/dollarRate.js";
 import { InflationRateModel, MacroSeriesModel, MortgageCouponModel } from "../../db/models.js";
+import { refreshInstrumentAssets } from "../../import/refreshInstruments.js";
 import { createApp } from "../app.js";
 import { ownedBy } from "../../testing/ownedBy.js";
 
@@ -72,6 +74,8 @@ describe("POST /api/macro/refresh", () => {
     mockedRem.mockResolvedValue([{ fecha: "2025-01-31", valor: 25 }]);
     mockedInflacion.mockResolvedValue([{ periodo: "2025-01", variacionMensual: 2.2 }]);
     mockedRate.mockResolvedValue(1350);
+    vi.mocked(refreshInstrumentAssets).mockReset();
+    vi.mocked(refreshInstrumentAssets).mockResolvedValue({ updated: 2, failed: 1 });
   });
 
   it("devuelve el resumen de lo actualizado", async () => {
@@ -90,7 +94,14 @@ describe("POST /api/macro/refresh", () => {
         auto: { updated: 0, skipped: 0 },
         sueldos: { updated: 0, skipped: 0 },
       },
+      inversiones: { updated: 2, failed: 1 },
     });
+    expect(refreshInstrumentAssets).toHaveBeenCalledWith(
+      { userId: expect.anything() },
+      { hoy: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/), live: true },
+    );
+    const [filter] = vi.mocked(refreshInstrumentAssets).mock.calls[0];
+    expect(String(filter.userId)).toBe(String(auth.userId));
   });
 
   it("persiste las series y el tipo de cambio traídos", async () => {

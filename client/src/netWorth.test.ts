@@ -1,7 +1,8 @@
 import { describe, it, expect } from "vitest";
 import type { ManualAssetDTO, NetWorthDTO, NetWorthItemDTO, NetWorthMonthDTO } from "@ledgerly/shared";
 import {
-  ASSET_TYPE_LABELS, ASSET_TYPES, assetDraftFrom, assetRequest, draftWithOrigin, draftWithTipo, isAssetOrigin, itemsBySide,
+  ASSET_TYPE_LABELS, ASSET_TYPES, assetDraftFrom, assetPriceQuery, assetRequest, draftWithClase, draftWithInstrument,
+  draftWithOrigin, draftWithQuantityReset, draftWithTipo, editQuantity, isAssetOrigin, itemsBySide,
   latestValuation, missingPropertyHint, movementsNewestFirst, netWorthChartSeries, valuationsNewestFirst, type AssetDraft,
 } from "./netWorth.js";
 
@@ -14,17 +15,17 @@ const item = (id: string, lado: NetWorthItemDTO["lado"], fuente: NetWorthItemDTO
 });
 
 const ahorros: ManualAssetDTO = {
-  id: "a-ahorros", nombre: "Ahorros", tipo: "ahorro", moneda: "USD", clase: null, movimientos: [],
+  id: "a-ahorros", nombre: "Ahorros", tipo: "ahorro", moneda: "USD", clase: null, movimientos: [], instrumento: null,
   valuaciones: [{ fecha: "2026-08-01", monto: 4000 }, { fecha: "2026-10-01", monto: 5000 }],
 };
 
 const casa: ManualAssetDTO = {
-  id: "a-casa", nombre: "Casa", tipo: "inmueble", moneda: "USD", clase: null, movimientos: [], valuaciones: [{ fecha: "2026-10-01", monto: 90_000 }],
+  id: "a-casa", nombre: "Casa", tipo: "inmueble", moneda: "USD", clase: null, movimientos: [], instrumento: null, valuaciones: [{ fecha: "2026-10-01", monto: 90_000 }],
 };
 
 const draft = (overrides: Partial<AssetDraft> = {}): AssetDraft => ({
   nombre: "Plazo fijo", tipo: "plazo_fijo", moneda: "ARS", monto: "1.500.000", fecha: TODAY, clase: null, origen: "tenia",
-  ...overrides,
+  instrumento: null, cantidad: "", cantidadEditada: false, cantidadInicial: "", ...overrides,
 });
 
 const TOTALS = {
@@ -70,12 +71,14 @@ describe("assetDraftFrom", () => {
   it("un activo nuevo arranca vacío, en pesos y con fecha de hoy", () => {
     expect(assetDraftFrom(null, DATES)).toEqual({
       nombre: "", tipo: "cuenta", moneda: "ARS", monto: "", fecha: TODAY, clase: null, origen: "tenia",
+      instrumento: null, cantidad: "", cantidadEditada: false, cantidadInicial: "",
     });
   });
 
   it("al editar trae el activo, la última valuación con puntos de miles y la fecha de hoy", () => {
     expect(assetDraftFrom(ahorros, DATES)).toEqual({
       nombre: "Ahorros", tipo: "ahorro", moneda: "USD", monto: "5.000", fecha: TODAY, clase: null, origen: "tenia",
+      instrumento: null, cantidad: "", cantidadEditada: false, cantidadInicial: "",
     });
   });
 
@@ -94,7 +97,7 @@ describe("movimientos y origen", () => {
   it("movementsNewestFirst ordena del más nuevo al más viejo", () => {
     const conMovimientos: ManualAssetDTO = {
       ...ahorros, tipo: "inversion", clase: "bonos",
-      movimientos: [{ id: "m1", fecha: "2026-03-01", tipo: "aporte", monto: 1 }, { id: "m2", fecha: "2026-06-01", tipo: "retiro", monto: 1 }],
+      movimientos: [{ id: "m1", fecha: "2026-03-01", tipo: "aporte", monto: 1, cantidad: null }, { id: "m2", fecha: "2026-06-01", tipo: "retiro", monto: 1, cantidad: null }],
     };
     expect(movementsNewestFirst(conMovimientos).map(({ id }) => id)).toEqual(["m2", "m1"]);
   });
@@ -127,31 +130,31 @@ describe("origen y tipo de una inversión", () => {
 
 describe("assetRequest", () => {
   it("crea con el body completo y el nombre recortado", () => {
-    expect(assetRequest(draft({ nombre: "  Plazo fijo  " }), null, TODAY)).toEqual({
+    expect(assetRequest(draft({ nombre: "  Plazo fijo  " }), null, TODAY, null)).toEqual({
       kind: "create",
       body: { nombre: "Plazo fijo", tipo: "plazo_fijo", moneda: "ARS", valuacion: { fecha: TODAY, monto: 1_500_000 } },
     });
   });
 
   it("sin cambios al editar no manda nada", () => {
-    expect(assetRequest(assetDraftFrom(ahorros, DATES), ahorros, TODAY)).toBeNull();
+    expect(assetRequest(assetDraftFrom(ahorros, DATES), ahorros, TODAY, null)).toBeNull();
   });
 
   it("cambiar solo el valor manda la valuación con hoy", () => {
-    expect(assetRequest({ ...assetDraftFrom(ahorros, DATES), monto: "6.000" }, ahorros, TODAY)).toEqual({
+    expect(assetRequest({ ...assetDraftFrom(ahorros, DATES), monto: "6.000" }, ahorros, TODAY, null)).toEqual({
       kind: "update", id: "a-ahorros", body: { valuacion: { fecha: TODAY, monto: 6000 } },
     });
   });
 
   it("cambiar solo nombre y tipo no manda valuación", () => {
     const changed = { ...assetDraftFrom(ahorros, DATES), nombre: "Dólares", tipo: "plazo_fijo" as const };
-    expect(assetRequest(changed, ahorros, TODAY)).toEqual({
+    expect(assetRequest(changed, ahorros, TODAY, null)).toEqual({
       kind: "update", id: "a-ahorros", body: { nombre: "Dólares", tipo: "plazo_fijo" },
     });
   });
 
   it("cambiar solo la fecha manda la valuación con esa fecha", () => {
-    expect(assetRequest({ ...assetDraftFrom(ahorros, DATES), fecha: "2026-09-15" }, ahorros, TODAY)).toEqual({
+    expect(assetRequest({ ...assetDraftFrom(ahorros, DATES), fecha: "2026-09-15" }, ahorros, TODAY, null)).toEqual({
       kind: "update", id: "a-ahorros", body: { valuacion: { fecha: "2026-09-15", monto: 5000 } },
     });
   });
@@ -164,7 +167,7 @@ describe("assetRequest", () => {
     ["fecha futura", draft({ fecha: "2026-10-04" })],
     ["sin fecha", draft({ fecha: "" })],
   ])("con %s no hay pedido", (_caso, invalid) => {
-    expect(assetRequest(invalid, null, TODAY)).toBeNull();
+    expect(assetRequest(invalid, null, TODAY, null)).toBeNull();
   });
 });
 
@@ -172,35 +175,35 @@ describe("assetRequest de inversiones", () => {
   const inversion = draft({ nombre: "Binance", tipo: "inversion", moneda: "USD", monto: "2.000" });
 
   it("una inversión sin clase no se puede guardar", () => {
-    expect(assetRequest(inversion, null, TODAY)).toBeNull();
+    expect(assetRequest(inversion, null, TODAY, null)).toBeNull();
   });
 
   it("el alta manda la clase y, con La pongo ahora, el aporte inicial", () => {
-    expect(assetRequest({ ...inversion, clase: "cripto", origen: "ahora" }, null, TODAY)).toEqual({
+    expect(assetRequest({ ...inversion, clase: "cripto", origen: "ahora" }, null, TODAY, null)).toEqual({
       kind: "create",
       body: {
         nombre: "Binance", tipo: "inversion", moneda: "USD", clase: "cripto", aporteInicial: true,
         valuacion: { fecha: TODAY, monto: 2000 },
       },
     });
-    expect(assetRequest({ ...inversion, clase: "cripto" }, null, TODAY)).toMatchObject({
+    expect(assetRequest({ ...inversion, clase: "cripto" }, null, TODAY, null)).toMatchObject({
       body: { clase: "cripto", valuacion: { fecha: TODAY, monto: 2000 } },
     });
-    expect(assetRequest({ ...inversion, clase: "cripto" }, null, TODAY)).not.toHaveProperty("body.aporteInicial");
+    expect(assetRequest({ ...inversion, clase: "cripto" }, null, TODAY, null)).not.toHaveProperty("body.aporteInicial");
   });
 
   it("un activo que no es inversión no manda clase ni aporte", () => {
-    expect(assetRequest(draft({ origen: "ahora" }), null, TODAY)?.body).not.toHaveProperty("clase");
-    expect(assetRequest(draft({ origen: "ahora" }), null, TODAY)?.body).not.toHaveProperty("aporteInicial");
+    expect(assetRequest(draft({ origen: "ahora" }), null, TODAY, null)?.body).not.toHaveProperty("clase");
+    expect(assetRequest(draft({ origen: "ahora" }), null, TODAY, null)?.body).not.toHaveProperty("aporteInicial");
   });
 
   it("al editar manda la clase si cambió y pide elegirla en una inversión vieja", () => {
     const binance: ManualAssetDTO = { ...ahorros, id: "a-bin", nombre: "Binance", tipo: "inversion", clase: "cripto" };
-    expect(assetRequest({ ...assetDraftFrom(binance, DATES), clase: "acciones" }, binance, TODAY)).toEqual({
+    expect(assetRequest({ ...assetDraftFrom(binance, DATES), clase: "acciones" }, binance, TODAY, null)).toEqual({
       kind: "update", id: "a-bin", body: { clase: "acciones" },
     });
     const vieja: ManualAssetDTO = { ...binance, clase: null };
-    expect(assetRequest({ ...assetDraftFrom(vieja, DATES), monto: "6.000" }, vieja, TODAY)).toBeNull();
+    expect(assetRequest({ ...assetDraftFrom(vieja, DATES), monto: "6.000" }, vieja, TODAY, null)).toBeNull();
   });
 });
 
@@ -233,5 +236,70 @@ describe("missingPropertyHint", () => {
 
   it("no avisa sin hipoteca", () => {
     expect(missingPropertyHint(netWorth([item("auto", "activo", "auto")], []))).toBe(false);
+  });
+});
+
+describe("borradores con instrumento", () => {
+  const GGAL = { ticker: "GGAL", fuente: "acciones" as const };
+  const AAPL = { ticker: "AAPL", fuente: "cedears" as const };
+  const inversion = draft({ nombre: "", tipo: "inversion", clase: "acciones", monto: "100.000", origen: "ahora" });
+
+  it("elegir un instrumento pone el ticker como nombre sin pisar uno propio", () => {
+    expect(draftWithInstrument(inversion, GGAL).nombre).toBe("GGAL");
+    expect(draftWithInstrument({ ...inversion, nombre: "Mi cartera" }, GGAL).nombre).toBe("Mi cartera");
+    expect(draftWithInstrument({ ...inversion, nombre: "GGAL", instrumento: GGAL }, AAPL).nombre).toBe("AAPL");
+  });
+
+  it("elegir un instrumento resetea la cantidad", () => {
+    const editada = editQuantity(inversion, "10");
+    expect(draftWithInstrument(editada, GGAL)).toMatchObject({ cantidad: "", cantidadEditada: false });
+  });
+
+  it("cambiar la clase saca el instrumento que no es de esa clase", () => {
+    const con = draftWithInstrument(inversion, GGAL);
+    expect(draftWithClase(con, "acciones").instrumento).toEqual(GGAL);
+    expect(draftWithClase(con, "cripto")).toMatchObject({ clase: "cripto", instrumento: null });
+  });
+
+  it("cambiar fecha o moneda vuelve a la cantidad propuesta; cambiar el monto no", () => {
+    const editada = editQuantity(inversion, "10");
+    expect(editada).toMatchObject({ cantidad: "10", cantidadEditada: true });
+    expect(draftWithQuantityReset(editada, { fecha: "2026-10-01" })).toMatchObject({ fecha: "2026-10-01", cantidadEditada: false });
+    expect(draftWithQuantityReset(editada, { moneda: "USD" })).toMatchObject({ moneda: "USD", cantidadEditada: false });
+    expect({ ...editada, monto: "5" }.cantidadEditada).toBe(true);
+  });
+
+  it("assetPriceQuery solo existe con instrumento y fecha válida", () => {
+    const con = draftWithInstrument(inversion, GGAL);
+    expect(assetPriceQuery(con, TODAY)).toEqual({ fuente: "acciones", ticker: "GGAL", fecha: TODAY, moneda: "ARS" });
+    expect(assetPriceQuery(inversion, TODAY)).toBeNull();
+    expect(assetPriceQuery({ ...con, fecha: "2026-10-04" }, TODAY)).toBeNull();
+  });
+
+  it("el alta con instrumento manda la cantidad", () => {
+    const con = draftWithInstrument(inversion, GGAL);
+    expect(assetRequest(con, null, TODAY, 108)).toEqual({
+      kind: "create",
+      body: {
+        nombre: "GGAL", tipo: "inversion", moneda: "ARS", clase: "acciones", aporteInicial: true,
+        valuacion: { fecha: TODAY, monto: 100000 }, instrumento: { ticker: "GGAL", fuente: "acciones", cantidad: 108 },
+      },
+    });
+    expect(assetRequest(editQuantity(con, "50"), null, TODAY, 108)?.body).toMatchObject({ instrumento: { cantidad: 50 } });
+    expect(assetRequest(con, null, TODAY, null)).toBeNull();
+  });
+
+  it("editar un activo con instrumento no manda valuación", () => {
+    const asset: ManualAssetDTO = {
+      id: "a-ggal", nombre: "GGAL", tipo: "inversion", moneda: "ARS", clase: "acciones", movimientos: [],
+      valuaciones: [{ fecha: "2026-10-01", monto: 100000 }],
+      instrumento: { ticker: "GGAL", fuente: "acciones", cantidadInicial: 1000, desde: "2026-01-01", ultimoPrecio: null, pendiente: false },
+    };
+    const editando = assetDraftFrom(asset, DATES);
+    expect(editando.cantidadInicial).toBe("1.000");
+    expect(assetRequest(editando, asset, TODAY, null)).toBeNull();
+    expect(assetRequest({ ...editando, nombre: "Mi GGAL", cantidadInicial: "1.200", monto: "9" }, asset, TODAY, null)).toEqual({
+      kind: "update", id: "a-ggal", body: { nombre: "Mi GGAL", cantidadInicial: 1200 },
+    });
   });
 });

@@ -24,11 +24,14 @@ afterEach(() => {
 
 const setup = (assets: ManualAssetDTO[], assetId?: string) => {
   const onClose = vi.fn();
-  renderWithProviders(<InvestmentMovementSheet open assets={assets} assetId={assetId} today={TODAY} onClose={onClose} />);
-  return { onClose, sheet: screen.getByRole("dialog", { name: "Anotar aporte" }) };
+  const onSaved = vi.fn();
+  renderWithProviders(
+    <InvestmentMovementSheet open assets={assets} assetId={assetId} today={TODAY} onClose={onClose} onSaved={onSaved} />,
+  );
+  return { onClose, onSaved, sheet: screen.getByRole("dialog", { name: "Anotar aporte o retiro" }) };
 };
 
-const RETIRO = { id: "m2", fecha: "2026-11-10", tipo: "retiro" as const, monto: 200000 };
+const RETIRO = { id: "m2", fecha: "2026-11-10", tipo: "retiro" as const, monto: 200000, cantidad: null };
 const CON_RETIRO: ManualAssetDTO = { ...BONOS, movimientos: [...BONOS.movimientos, RETIRO] };
 
 const respondByMethod = (responses: Record<string, [number, unknown]>) => {
@@ -45,7 +48,7 @@ const confirmDelete = async (label: string) => {
 
 const named = (label: string) => (name: string) => shown(name) === label;
 
-const reopenedSheet = () => screen.findByRole("dialog", { name: "Anotar aporte" });
+const reopenedSheet = () => screen.findByRole("dialog", { name: "Anotar aporte o retiro" });
 
 const postedBody = () => {
   const [url, init] = vi.mocked(fetch).mock.calls[0];
@@ -88,8 +91,8 @@ describe("InvestmentMovementSheet", () => {
     setup([CON_RETIRO, BINANCE], "a-bonos");
     const items = within(screen.getByRole("list", { name: "aportes y retiros" })).getAllByRole("listitem");
     expect(items.map((item) => shown(item.textContent ?? ""))).toEqual([
-      expect.stringContaining("2026-11-10 · Retiro · $ 200.000,00"),
-      expect.stringContaining("2026-06-10 · Aporte · $ 500.000,00"),
+      expect.stringMatching(/^Retiro · \$ 200\.000,00.*2026-11-10/),
+      expect.stringMatching(/^Aporte · \$ 500\.000,00.*2026-06-10/),
     ]);
   });
 
@@ -233,13 +236,102 @@ describe("InvestmentMovementSheet", () => {
     expect(within(sheet).queryByText("Falló la corrección")).not.toBeInTheDocument();
   });
 
+  it("el error del servidor se limpia al editar el monto", async () => {
+    respondByMethod({ POST: [400, { error: "Vendés más de lo que tenés" }] });
+    const { sheet } = setup([BONOS], "a-bonos");
+    const amount = within(sheet).getByRole("textbox", { name: "Monto en pesos" });
+    await userEvent.type(amount, "1000");
+    await userEvent.click(within(sheet).getByRole("button", { name: "Guardar" }));
+    expect(await within(sheet).findByText("Vendés más de lo que tenés")).toBeInTheDocument();
+    await userEvent.type(amount, "0");
+    expect(within(sheet).queryByText("Vendés más de lo que tenés")).not.toBeInTheDocument();
+  });
+
   it("dos aportes del mismo día se distinguen por el monto", async () => {
     const mismoDia: ManualAssetDTO = {
-      ...BONOS, movimientos: [...BONOS.movimientos, { id: "m3", fecha: "2026-06-10", tipo: "aporte", monto: 100000 }],
+      ...BONOS, movimientos: [...BONOS.movimientos, { id: "m3", fecha: "2026-06-10", tipo: "aporte", monto: 100000, cantidad: null }],
     };
     const { sheet } = setup([mismoDia], "a-bonos");
     await userEvent.click(within(sheet).getByRole("button", { name: named("corregir aporte del 2026-06-10 de $ 100.000,00") }));
     expect(within(sheet).getByRole("textbox", { name: "Monto en pesos" })).toHaveValue("100.000");
     expect(within(sheet).getByRole("button", { name: named("borrar aporte del 2026-06-10 de $ 500.000,00") })).toBeInTheDocument();
+  });
+});
+
+describe("InvestmentMovementSheet con instrumento", () => {
+  const GGAL: ManualAssetDTO = {
+    id: "a-ggal", nombre: "GGAL", tipo: "inversion", moneda: "ARS", clase: "acciones",
+    valuaciones: [{ fecha: "2026-06-10", monto: 3000 }],
+    movimientos: [{ id: "m1", fecha: "2026-06-10", tipo: "aporte", monto: 5000, cantidad: 5 }],
+    instrumento: { ticker: "GGAL", fuente: "acciones", desde: "2026-06-10", cantidadInicial: 10, ultimoPrecio: null, pendiente: false },
+  };
+
+  let price: () => Response;
+
+  beforeEach(() => {
+    price = () => new Response(JSON.stringify({ fecha: "2026-12-01", precio: 4625, unidad: 1 }), { status: 200 });
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => (String(url).includes("/price")
+      ? price()
+      : new Response(JSON.stringify(GGAL), { status: 200 }))));
+  });
+
+  const postCalls = () => vi.mocked(fetch).mock.calls.filter(([url]) => !String(url).includes("/price"));
+
+  it("un aporte pide cantidad y no valor, y guarda la cantidad propuesta", async () => {
+    const { sheet, onSaved } = setup([GGAL], "a-ggal");
+    expect(within(sheet).queryByRole("textbox", { name: "Valor de la inversión después del aporte" })).not.toBeInTheDocument();
+    await userEvent.type(within(sheet).getByRole("textbox", { name: "Monto en pesos" }), "500.000");
+    expect(await within(sheet).findByDisplayValue("108")).toBeInTheDocument();
+    expect(within(sheet).getByRole("textbox", { name: "Cantidad" })).toHaveValue("108");
+    await userEvent.click(within(sheet).getByRole("button", { name: "Guardar" }));
+    const [url, init] = postCalls()[0];
+    expect(String(url)).toBe("/api/net-worth/assets/a-ggal/movements");
+    expect(JSON.parse(String(init?.body))).toEqual({ fecha: TODAY, tipo: "aporte", monto: 500000, cantidad: 108 });
+    await waitFor(() => expect(onSaved).toHaveBeenCalledWith(GGAL));
+  });
+
+  it("un retiro muestra la tenencia a esa fecha", async () => {
+    const { sheet } = setup([GGAL], "a-ggal");
+    await userEvent.click(within(within(sheet).getByRole("group", { name: "tipo de movimiento" })).getByRole("button", { name: "Retiro" }));
+    expect(await within(sheet).findByText(/Tenías 15 acciones/)).toBeInTheDocument();
+  });
+
+  it("sin precio no deja guardar aunque se escriba la cantidad", async () => {
+    price = () => new Response(JSON.stringify({ error: "Ese instrumento no tiene precios para esa fecha" }), { status: 404 });
+    const { sheet } = setup([GGAL], "a-ggal");
+    expect(await within(sheet).findByText("Ese instrumento no tiene precios para esa fecha")).toBeInTheDocument();
+    await userEvent.type(within(sheet).getByRole("textbox", { name: "Monto en pesos" }), "1000");
+    await userEvent.type(within(sheet).getByRole("textbox", { name: "Cantidad" }), "3");
+    expect(within(sheet).getByRole("button", { name: "Guardar" })).toBeDisabled();
+  });
+
+  it("con la fuente caída se guarda la cantidad escrita a mano", async () => {
+    price = () => new Response(JSON.stringify({ error: "La fuente de precios no responde" }), { status: 503 });
+    const { sheet } = setup([GGAL], "a-ggal");
+    expect(await within(sheet).findByText("La fuente de precios no responde")).toBeInTheDocument();
+    await userEvent.type(within(sheet).getByRole("textbox", { name: "Monto en pesos" }), "1000");
+    expect(within(sheet).getByRole("button", { name: "Guardar" })).toBeDisabled();
+    await userEvent.type(within(sheet).getByRole("textbox", { name: "Cantidad" }), "3");
+    expect(within(sheet).getByRole("button", { name: "Guardar" })).toBeEnabled();
+    await userEvent.click(within(sheet).getByRole("button", { name: "Guardar" }));
+    const [, init] = postCalls()[0];
+    expect(JSON.parse(String(init?.body))).toEqual({ fecha: TODAY, tipo: "aporte", monto: 1000, cantidad: 3 });
+  });
+
+  it("con el precio cargando se guarda la cantidad escrita a mano", async () => {
+    vi.stubGlobal("fetch", vi.fn((url: string) => (String(url).includes("/price")
+      ? new Promise<Response>(() => undefined)
+      : Promise.resolve(new Response(JSON.stringify(GGAL), { status: 200 })))));
+    const { sheet } = setup([GGAL], "a-ggal");
+    await userEvent.type(within(sheet).getByRole("textbox", { name: "Monto en pesos" }), "1000");
+    await userEvent.type(within(sheet).getByRole("textbox", { name: "Cantidad" }), "3");
+    expect(within(sheet).getByRole("button", { name: "Guardar" })).toBeEnabled();
+  });
+
+  it("al corregir un aporte precarga la cantidad y no pide valor", async () => {
+    const { sheet } = setup([GGAL], "a-ggal");
+    await userEvent.click(within(sheet).getByRole("button", { name: named("corregir aporte del 2026-06-10 de $ 5.000,00") }));
+    expect(within(sheet).getByRole("textbox", { name: "Cantidad" })).toHaveValue("5");
+    expect(within(sheet).queryByRole("textbox", { name: "Valor de la inversión después del aporte" })).not.toBeInTheDocument();
   });
 });

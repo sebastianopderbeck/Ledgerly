@@ -44,7 +44,7 @@ const asset = (
   tipo: ManualAssetDTO["tipo"],
   moneda: ManualAssetDTO["moneda"],
   valuaciones: ManualAssetDTO["valuaciones"],
-): ManualAssetDTO => ({ id, nombre, tipo, moneda, clase: null, valuaciones, movimientos: [] });
+): ManualAssetDTO => ({ id, nombre, tipo, moneda, clase: null, valuaciones, movimientos: [], instrumento: null });
 
 const empty = (overrides: Partial<NetWorthInputs> = {}): NetWorthInputs => ({
   hoy: HOY, autoCoupons: [], mortgageCoupons: [], statements: [], installments: [], assets: [],

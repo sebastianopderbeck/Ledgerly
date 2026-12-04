@@ -189,6 +189,10 @@ describe("etiquetas", () => {
     expect(alertLabel({ ...alerta, aviso: "valor_viejo" }, null, "ARS")).toBe("Último valor: 15 de octubre");
     expect(alertLabel({ ...alerta, aviso: "valor_viejo" }, "Lemon", "ARS")).toBe("Lemon: último valor 15 de octubre");
     expect(alertLabel(alerta, "Lemon", "ARS")).toBe(`Lemon: + ${formatMoney(500_000, "ARS")} sin valuar`);
+    expect(alertLabel({ ...alerta, aviso: "precio_pendiente" }, "GGAL", "ARS")).toBe(
+      "GGAL: falta actualizar el precio; el último cambio todavía no está en el valor",
+    );
+    expect(alertLabel({ ...alerta, aviso: "precio_pendiente" }, null, "ARS")).toMatch(/^Falta actualizar/);
   });
 
   it("startDateLabel muestra el día del inicio y el año si es de otro", () => {
@@ -222,7 +226,7 @@ describe("investmentYears", () => {
   it("junta los años de valores y movimientos", () => {
     const asset = {
       id: "a", nombre: "A", tipo: "inversion" as const, moneda: "ARS" as const, clase: "bonos" as const,
-      valuaciones: [{ fecha: "2025-12-15", monto: 1 }], movimientos: [{ id: "m", fecha: "2026-03-01", tipo: "aporte" as const, monto: 1 }],
+      valuaciones: [{ fecha: "2025-12-15", monto: 1 }], movimientos: [{ id: "m", fecha: "2026-03-01", tipo: "aporte" as const, monto: 1, cantidad: null }], instrumento: null,
     };
     expect(investmentYears([asset])).toEqual(["2025", "2026"]);
   });

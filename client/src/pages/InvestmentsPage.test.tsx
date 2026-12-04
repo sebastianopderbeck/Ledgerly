@@ -130,10 +130,51 @@ describe("InvestmentsPage", () => {
     renderPage();
     await screen.findByText("Tenés hoy");
     await userEvent.click(screen.getByRole("button", { name: "Anotar aporte" }));
-    expect(screen.getByRole("dialog", { name: "Anotar aporte" })).toBeInTheDocument();
+    expect(screen.getByRole("dialog", { name: "Anotar aporte o retiro" })).toBeInTheDocument();
     await userEvent.keyboard("{Escape}");
-    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Anotar aporte" })).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Anotar aporte o retiro" })).not.toBeInTheDocument());
     await userEvent.click(screen.getByRole("button", { name: "editar Binance" }));
     expect(screen.getByRole("dialog", { name: "Editar activo" })).toBeInTheDocument();
+  });
+
+  const GGAL_PENDING = {
+    ...BINANCE, id: "a-ggal", nombre: "GGAL", clase: "acciones" as const, moneda: "ARS" as const,
+    instrumento: { ticker: "GGAL", fuente: "acciones" as const, desde: "2026-06-10", cantidadInicial: 10, ultimoPrecio: null, pendiente: true },
+  };
+
+  it("si el aporte vuelve pendiente, la página avisa", async () => {
+    vi.mocked(fetch).mockImplementation(async (url, init) => {
+      const path = String(url);
+      if (path.includes("/price")) return respond({ status: 200, body: { fecha: TODAY, precio: 4625, unidad: 1 } });
+      if (init?.method === "POST") return respond({ status: 201, body: GGAL_PENDING });
+      return respond(replyFor(path));
+    });
+    investmentsReply = {
+      status: 200, body: { ...INVESTMENTS, activos: [{ ...GGAL_PENDING, instrumento: { ...GGAL_PENDING.instrumento, pendiente: false } }] },
+    };
+    renderPage();
+    await screen.findByText("Tenés hoy");
+    await userEvent.click(screen.getByRole("button", { name: "Anotar aporte" }));
+    const sheet = screen.getByRole("dialog", { name: "Anotar aporte o retiro" });
+    await userEvent.type(within(sheet).getByRole("textbox", { name: "Monto en pesos" }), "500.000");
+    await within(sheet).findByDisplayValue("108");
+    await userEvent.click(within(sheet).getByRole("button", { name: "Guardar" }));
+    expect(await screen.findByText("Se guardó; el precio se actualiza cuando la fuente responda")).toBeInTheDocument();
+  });
+
+  it("Anotar valor se deshabilita si todas las inversiones tienen instrumento", async () => {
+    investmentsReply = { status: 200, body: { ...INVESTMENTS, activos: [GGAL_PENDING] } };
+    renderPage();
+    await screen.findByText("Tenés hoy");
+    expect(screen.getByRole("button", { name: "Anotar valor" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Anotar aporte" })).toBeEnabled();
+    expect(screen.getByText("El valor de las inversiones con instrumento se calcula solo")).toBeInTheDocument();
+  });
+
+  it("con alguna inversión a mano Anotar valor sigue habilitado y no muestra el texto", async () => {
+    renderPage();
+    await screen.findByText("Tenés hoy");
+    expect(screen.getByRole("button", { name: "Anotar valor" })).toBeEnabled();
+    expect(screen.queryByText("El valor de las inversiones con instrumento se calcula solo")).not.toBeInTheDocument();
   });
 });

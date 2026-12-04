@@ -232,4 +232,16 @@ describe("InvestmentValueSheet", () => {
     await userEvent.click(within(sheet).getByRole("button", { name: "corregir valor del 2026-11-30" }));
     expect(within(sheet).getByRole("button", { name: "borrar valor del 2026-11-30" })).toBeDisabled();
   });
+
+  it("no lista inversiones con instrumento", async () => {
+    const GGAL = {
+      ...BINANCE, id: "a-ggal", nombre: "GGAL", clase: "acciones" as const, moneda: "ARS" as const,
+      instrumento: { ticker: "GGAL", fuente: "acciones" as const, desde: "2026-06-10", cantidadInicial: 10, ultimoPrecio: null, pendiente: false },
+    };
+    renderWithProviders(<InvestmentValueSheet open assets={[BONOS, GGAL]} today={TODAY} onClose={vi.fn()} />);
+    const sheet = screen.getByRole("dialog", { name: "Anotar valor" });
+    await userEvent.click(within(sheet).getByRole("combobox", { name: "Inversión" }));
+    expect(await screen.findByRole("option", { name: "Bonos · Bonos · ARS" })).toBeInTheDocument();
+    expect(screen.queryByRole("option", { name: /GGAL/ })).not.toBeInTheDocument();
+  });
 });

@@ -120,7 +120,7 @@ describe("POST /api/net-worth/assets", () => {
     expect(res.status).toBe(201);
     expect(res.body).toEqual({
       id: expect.any(String), nombre: "Ahorros", tipo: "ahorro", moneda: "USD", clase: null,
-      valuaciones: [{ fecha: "2026-10-01", monto: 5000 }], movimientos: [],
+      valuaciones: [{ fecha: "2026-10-01", monto: 5000 }], movimientos: [], instrumento: null,
     });
     expect(await ManualAssetModel.countDocuments({ userId: auth.userId })).toBe(1);
   });
@@ -241,14 +241,14 @@ describe("inversiones: clase y movimientos", () => {
     const res = await createAsset({ ...BINANCE, aporteInicial: true });
     expect(res.status).toBe(201);
     expect(res.body.clase).toBe("cripto");
-    expect(res.body.movimientos).toEqual([{ id: expect.any(String), fecha: "2026-10-01", tipo: "aporte", monto: 1000 }]);
+    expect(res.body.movimientos).toEqual([{ id: expect.any(String), fecha: "2026-10-01", tipo: "aporte", monto: 1000, cantidad: null }]);
   });
 
   it("agrega un aporte y, con valor, la valuación de ese día", async () => {
     const { id } = await createdBinance();
     const res = await addMovement(id, { fecha: "2026-10-02", tipo: "aporte", monto: 500, valor: 1600 });
     expect(res.status).toBe(201);
-    expect(res.body.movimientos).toEqual([{ id: expect.any(String), fecha: "2026-10-02", tipo: "aporte", monto: 500 }]);
+    expect(res.body.movimientos).toEqual([{ id: expect.any(String), fecha: "2026-10-02", tipo: "aporte", monto: 500, cantidad: null }]);
     expect(res.body.valuaciones).toEqual([{ fecha: "2026-10-01", monto: 1000 }, { fecha: "2026-10-02", monto: 1600 }]);
   });
 
@@ -290,7 +290,7 @@ describe("inversiones: clase y movimientos", () => {
     const { id, movimientos, valuaciones } = await createdBinance({ aporteInicial: true });
     const res = await patchMovement(id, movimientos[0].id, { fecha: "2026-10-02", tipo: "retiro", monto: 300 });
     expect(res.status).toBe(200);
-    expect(res.body.movimientos).toEqual([{ id: movimientos[0].id, fecha: "2026-10-02", tipo: "retiro", monto: 300 }]);
+    expect(res.body.movimientos).toEqual([{ id: movimientos[0].id, fecha: "2026-10-02", tipo: "retiro", monto: 300, cantidad: null }]);
     expect(res.body.valuaciones).toEqual(valuaciones);
   });
 
