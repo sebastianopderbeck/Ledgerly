@@ -68,12 +68,16 @@ const getJson = async (url: string): Promise<unknown> => {
 
 const isBymaSource = (fuente: InstrumentSource): fuente is BymaSource => fuente !== "cripto";
 
+const isValidClose = (value: number): boolean => Number.isFinite(value) && value > 0;
+
 const utcDay = (ms: number): string => new Date(ms).toISOString().slice(0, 10);
 
 const fetchBymaHistory = async (fuente: BymaSource, ticker: string): Promise<DailyClose[]> => {
   const body = await getJson(`${DATA912}/historical/${BYMA_PATHS[fuente].historical}/${ticker}`);
   if (!Array.isArray(body)) return [];
-  return (body as BymaCandle[]).map(({ date, c }) => ({ fecha: date, cierre: c }));
+  return (body as BymaCandle[])
+    .filter(({ c }) => isValidClose(c))
+    .map(({ date, c }) => ({ fecha: date, cierre: c }));
 };
 
 const fetchBinanceHistory = async (ticker: string, desde: string): Promise<DailyClose[]> => {
@@ -87,8 +91,13 @@ const fetchBinanceHistory = async (ticker: string, desde: string): Promise<Daily
       if (res.status === 400 && body?.code === BINANCE_INVALID_SYMBOL) return [];
       throw new PriceSourceError(`${url} respondió ${res.status}`);
     }
-    const klines = (await readJson(res, url)) as (string | number)[][];
-    for (const kline of klines) closes.push({ fecha: utcDay(Number(kline[0])), cierre: Number(kline[4]) });
+    const body = await readJson(res, url);
+    if (!Array.isArray(body)) throw new PriceSourceError(`Respuesta inesperada de ${url}`);
+    const klines = body as (string | number)[][];
+    for (const kline of klines) {
+      const cierre = Number(kline[4]);
+      if (isValidClose(cierre)) closes.push({ fecha: utcDay(Number(kline[0])), cierre });
+    }
     if (klines.length < BINANCE_PAGE_SIZE) return closes;
     startTime = Number(klines[klines.length - 1][0]) + DAY_MS;
   }
@@ -100,7 +109,7 @@ export const fetchInstrumentHistory = (fuente: InstrumentSource, ticker: string,
 const fetchBymaLive = async (fuente: BymaSource): Promise<Map<string, number>> => {
   const body = await getJson(`${DATA912}/live/${BYMA_PATHS[fuente].live}`);
   if (!Array.isArray(body)) throw new PriceSourceError(`Respuesta inesperada de precios en vivo de ${fuente}`);
-  return new Map((body as BymaLive[]).filter(({ c }) => c > 0).map(({ symbol, c }) => [symbol, c]));
+  return new Map((body as BymaLive[]).filter(({ c }) => isValidClose(c)).map(({ symbol, c }) => [symbol, c]));
 };
 
 const fetchBinanceLive = async (): Promise<Map<string, number>> => {
@@ -108,7 +117,7 @@ const fetchBinanceLive = async (): Promise<Map<string, number>> => {
   if (!Array.isArray(body)) throw new PriceSourceError("Respuesta inesperada de precios de Binance");
   return new Map(
     (body as BinanceTicker[])
-      .filter(({ symbol }) => symbol.endsWith(USDT) && symbol.length > USDT.length)
+      .filter(({ symbol, price }) => symbol.endsWith(USDT) && symbol.length > USDT.length && isValidClose(Number(price)))
       .map(({ symbol, price }) => [symbol.slice(0, -USDT.length), Number(price)]),
   );
 };

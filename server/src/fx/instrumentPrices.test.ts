@@ -62,6 +62,23 @@ describe("fetchInstrumentHistory", () => {
   });
 });
 
+describe("fuentes con datos inválidos", () => {
+  it("un cuerpo de Binance que no es una lista lanza PriceSourceError", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => jsonResponse({ unexpected: true })));
+    await expect(fetchInstrumentHistory("cripto", "BTC", "2026-01-01")).rejects.toBeInstanceOf(PriceSourceError);
+  });
+
+  it("descarta cierres no finitos o menores o iguales a cero", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => jsonResponse([
+      { date: "2026-12-01", c: 0 }, { date: "2026-12-02", c: null }, { date: "2026-12-03", c: 10 },
+    ])));
+    expect(await fetchInstrumentHistory("acciones", "GGAL", "2026-01-01")).toEqual([{ fecha: "2026-12-03", cierre: 10 }]);
+    const day = 86_400_000;
+    vi.stubGlobal("fetch", vi.fn(async () => jsonResponse([kline(0, "0.00000000"), kline(day, "abc"), kline(2 * day, "5")])));
+    expect(await fetchInstrumentHistory("cripto", "BTC", "1970-01-10")).toEqual([{ fecha: "1970-01-03", cierre: 5 }]);
+  });
+});
+
 describe("fetchLivePrices", () => {
   it("toma el último precio positivo de BYMA", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => jsonResponse([{ symbol: "GGAL", c: 4625 }, { symbol: "ALUA", c: 0 }])));
@@ -74,6 +91,15 @@ describe("fetchLivePrices", () => {
       { symbol: "BTCUSDT", price: "49610.00" },
     ])));
     expect(await fetchLivePrices("cripto")).toEqual(new Map([["BTC", 49610]]));
+  });
+
+  it("ignora los precios en vivo de cripto en cero o inválidos", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => jsonResponse([
+      { symbol: "BTCUSDT", price: "0.00000000" },
+      { symbol: "ETHUSDT", price: "abc" },
+      { symbol: "SOLUSDT", price: "150.5" },
+    ])));
+    expect(await fetchLivePrices("cripto")).toEqual(new Map([["SOL", 150.5]]));
   });
 
   it("lanza PriceSourceError si la fuente falla", async () => {
