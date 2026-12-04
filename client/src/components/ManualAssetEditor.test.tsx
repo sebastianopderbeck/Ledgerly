@@ -281,6 +281,36 @@ describe("ManualAssetEditor con instrumento", () => {
     expect(within(sheet).getByRole("button", { name: "Guardar" })).toBeDisabled();
   });
 
+  it("con la fuente caída se guarda la cantidad escrita a mano", async () => {
+    stubFetch(() => jsonResponse({ error: "La fuente de precios no responde" }, 503));
+    const { sheet, onSave } = setup();
+    await pickInstrument(sheet);
+    await userEvent.type(within(sheet).getByRole("textbox", { name: "Valor en pesos" }), "500.000");
+    expect(await within(sheet).findByText("La fuente de precios no responde")).toBeInTheDocument();
+    expect(within(sheet).getByRole("button", { name: "Guardar" })).toBeDisabled();
+    await userEvent.type(within(sheet).getByRole("textbox", { name: "Cantidad" }), "100");
+    await userEvent.click(within(sheet).getByRole("button", { name: "Guardar" }));
+    expect(onSave).toHaveBeenCalledWith({
+      kind: "create",
+      body: {
+        nombre: "GGAL", tipo: "inversion", moneda: "ARS", clase: "acciones",
+        valuacion: { fecha: YEAR_START, monto: 500000 },
+        instrumento: { ticker: "GGAL", fuente: "acciones", cantidad: 100 },
+      },
+    });
+  });
+
+  it("con el precio cargando se puede guardar la cantidad escrita a mano", async () => {
+    vi.stubGlobal("fetch", vi.fn((url: string) => (url.includes("/price")
+      ? new Promise<Response>(() => undefined)
+      : Promise.resolve(jsonResponse([GGAL])))));
+    const { sheet } = setup();
+    await pickInstrument(sheet);
+    await userEvent.type(within(sheet).getByRole("textbox", { name: "Valor en pesos" }), "500.000");
+    await userEvent.type(within(sheet).getByRole("textbox", { name: "Cantidad" }), "100");
+    expect(within(sheet).getByRole("button", { name: "Guardar" })).toBeEnabled();
+  });
+
   it("editar una inversión con instrumento no muestra monto ni borrar valores", () => {
     stubFetch(priceOk);
     const { sheet } = setup({ asset: instrumentAsset });

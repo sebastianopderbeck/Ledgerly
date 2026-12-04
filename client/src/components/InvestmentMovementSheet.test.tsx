@@ -294,6 +294,29 @@ describe("InvestmentMovementSheet con instrumento", () => {
     expect(within(sheet).getByRole("button", { name: "Guardar" })).toBeDisabled();
   });
 
+  it("con la fuente caída se guarda la cantidad escrita a mano", async () => {
+    price = () => new Response(JSON.stringify({ error: "La fuente de precios no responde" }), { status: 503 });
+    const { sheet } = setup([GGAL], "a-ggal");
+    expect(await within(sheet).findByText("La fuente de precios no responde")).toBeInTheDocument();
+    await userEvent.type(within(sheet).getByRole("textbox", { name: "Monto en pesos" }), "1000");
+    expect(within(sheet).getByRole("button", { name: "Guardar" })).toBeDisabled();
+    await userEvent.type(within(sheet).getByRole("textbox", { name: "Cantidad" }), "3");
+    expect(within(sheet).getByRole("button", { name: "Guardar" })).toBeEnabled();
+    await userEvent.click(within(sheet).getByRole("button", { name: "Guardar" }));
+    const [, init] = postCalls()[0];
+    expect(JSON.parse(String(init?.body))).toEqual({ fecha: TODAY, tipo: "aporte", monto: 1000, cantidad: 3 });
+  });
+
+  it("con el precio cargando se guarda la cantidad escrita a mano", async () => {
+    vi.stubGlobal("fetch", vi.fn((url: string) => (String(url).includes("/price")
+      ? new Promise<Response>(() => undefined)
+      : Promise.resolve(new Response(JSON.stringify(GGAL), { status: 200 })))));
+    const { sheet } = setup([GGAL], "a-ggal");
+    await userEvent.type(within(sheet).getByRole("textbox", { name: "Monto en pesos" }), "1000");
+    await userEvent.type(within(sheet).getByRole("textbox", { name: "Cantidad" }), "3");
+    expect(within(sheet).getByRole("button", { name: "Guardar" })).toBeEnabled();
+  });
+
   it("al corregir un aporte precarga la cantidad y no pide valor", async () => {
     const { sheet } = setup([GGAL], "a-ggal");
     await userEvent.click(within(sheet).getByRole("button", { name: named("corregir aporte del 2026-06-10 de $ 5.000,00") }));

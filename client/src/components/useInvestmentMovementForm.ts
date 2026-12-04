@@ -3,7 +3,7 @@ import type {
   Currency, InstrumentAsset, InvestmentMovementDTO, InvestmentMovementType, ManualAssetDTO,
 } from "@ledgerly/shared";
 import { useInstrumentPrice } from "../api/hooks.js";
-import { proposedQuantity, quantityInput } from "../instruments.js";
+import { isMissingPriceError, proposedQuantity, quantityInput } from "../instruments.js";
 import { parseMoneyInput } from "../moneyInput.js";
 import {
   currencyOf, editMovementQuantity, instrumentAssetOf, investmentOptions, movementCorrectionDraft, movementDraftFrom,
@@ -24,7 +24,6 @@ export interface InvestmentMovementFormState {
   quantityText: string;
   quantityHint: string;
   quoteError: string | null;
-  quoteLoading: boolean;
   setAssetId: (assetId: string) => void;
   setTipo: (tipo: InvestmentMovementType) => void;
   setFecha: (fecha: string) => void;
@@ -46,7 +45,7 @@ export const useInvestmentMovementForm = (
   const options = useMemo(() => investmentOptions(assets), [assets]);
   const instrumentAsset = useMemo(() => instrumentAssetOf(assets, draft.assetId), [assets, draft.assetId]);
   const priceQuery = useMemo(() => movementPriceQuery(draft, assets, today), [draft, assets, today]);
-  const { data: quote, error: quoteFailure, isLoading: quoteLoading } = useInstrumentPrice(priceQuery);
+  const { data: quote, error: quoteFailure } = useInstrumentPrice(priceQuery);
   const quoteError = priceQuery === null ? null : quoteFailure?.message ?? null;
   const propuesta = useMemo(
     () => (instrumentAsset ? proposedQuantity(parseMoneyInput(draft.monto), quote, instrumentAsset.instrumento.fuente) : null),
@@ -56,14 +55,14 @@ export const useInvestmentMovementForm = (
     ? quantityInput(draft.cantidadEditada, draft.cantidad, propuesta, instrumentAsset.instrumento.fuente)
     : "";
   const quantityHint = instrumentAsset ? movementQuantityHint(instrumentAsset, draft.tipo, draft.fecha, quote, corrigiendo?.id ?? null) : "";
-  const blockedByQuote = instrumentAsset !== null && (quoteError !== null || quoteLoading);
+  const missingPrice = instrumentAsset !== null && isMissingPriceError(quoteFailure);
   const builtRequest = useMemo(() => movementRequest(draft, today, assets, propuesta), [draft, today, assets, propuesta]);
   const builtUpdateRequest = useMemo(
     () => (corrigiendo ? movementUpdateRequest(draft, today, corrigiendo.id, assets, propuesta) : null),
     [draft, today, corrigiendo, assets, propuesta],
   );
-  const request = blockedByQuote ? null : builtRequest;
-  const updateRequest = blockedByQuote ? null : builtUpdateRequest;
+  const request = missingPrice ? null : builtRequest;
+  const updateRequest = missingPrice ? null : builtUpdateRequest;
   const movimientos = useMemo(() => movementRows(assets, draft.assetId), [assets, draft.assetId]);
 
   const setField = <Field extends keyof MovementDraft>(field: Field) => (value: MovementDraft[Field]) =>
@@ -96,7 +95,6 @@ export const useInvestmentMovementForm = (
     quantityText,
     quantityHint,
     quoteError,
-    quoteLoading,
     setAssetId,
     setTipo: setField("tipo"),
     setFecha,

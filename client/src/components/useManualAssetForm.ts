@@ -3,7 +3,7 @@ import type {
   Currency, InstrumentOptionDTO, InstrumentPriceDTO, InvestmentClass, ManualAssetDTO, ManualAssetType,
 } from "@ledgerly/shared";
 import { useInstrumentOptions, useInstrumentPrice } from "../api/hooks.js";
-import { proposedQuantity, quantityInput } from "../instruments.js";
+import { isMissingPriceError, proposedQuantity, quantityInput } from "../instruments.js";
 import { parseMoneyInput } from "../moneyInput.js";
 import {
   assetDraftFrom, assetPriceQuery, assetRequest, draftWithClase, draftWithInstrument, draftWithOrigin,
@@ -56,7 +56,8 @@ export const useManualAssetForm = (
     () => assetRequest(draft, asset, dates.today, propuesta),
     [draft, asset, dates.today, propuesta],
   );
-  const request = draft.instrumento !== null && quoteError !== null ? null : builtRequest;
+  const missingPrice = draft.instrumento !== null && isMissingPriceError(quoteFailure);
+  const request = missingPrice ? null : builtRequest;
 
   const setField = <Field extends keyof AssetDraft>(field: Field) => (value: AssetDraft[Field]) =>
     setDraft((current) => ({ ...current, [field]: value }));

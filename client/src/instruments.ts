@@ -3,6 +3,7 @@ import {
   type Currency, type InstrumentAsset, type InstrumentPriceDTO, type InstrumentSource, type InvestmentClass,
   type ManualAssetDTO,
 } from "@ledgerly/shared";
+import { ApiError } from "./api/client.js";
 import { formatMoney } from "./format.js";
 import { formatDayMonth } from "./isoDate.js";
 import { parseMoneyInput } from "./moneyInput.js";
@@ -78,6 +79,11 @@ export function quantityValue(
   const value = editada ? parseQuantityInput(texto, fuente) : propuesta;
   return value !== null && value > 0 ? value : null;
 }
+
+const NOT_FOUND = 404;
+
+export const isMissingPriceError = (error: Error | null): boolean =>
+  error instanceof ApiError && error.status === NOT_FOUND;
 
 const priceUnitSuffix = (unidad: number): string => (unidad === 100 ? " c/100" : " c/u");
 
