@@ -5,13 +5,17 @@ import {
 } from "@mui/material";
 import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
 import {
-  INVESTMENT_CLASS_LABELS, investmentClassSchema, type Currency, type ManualAssetDTO, type ManualAssetType,
+  INVESTMENT_CLASS_LABELS, investmentClassSchema, isInstrumentAsset, type Currency, type InstrumentOptionDTO,
+  type ManualAssetDTO, type ManualAssetType,
 } from "@ledgerly/shared";
 import { formatMoney } from "../format.js";
+import { quoteHint, unitLabel } from "../instruments.js";
 import {
   ASSET_NAME_MAX_LENGTH, ASSET_ORIGIN_LABELS, ASSET_ORIGINS, ASSET_TYPE_LABELS, ASSET_TYPES, isAssetOrigin, isAssetType,
   isCurrency, movementsNewestFirst, valuationsNewestFirst, type AssetRequest,
 } from "../netWorth.js";
+import { InstrumentField } from "./InstrumentField.js";
+import { QuantityField } from "./QuantityField.js";
 import { ResponsiveSheet } from "./ResponsiveSheet.js";
 import { iconTapTargetSx, tapTargetSx } from "./tapTarget.js";
 import { useManualAssetForm } from "./useManualAssetForm.js";
@@ -35,6 +39,7 @@ type ManualAssetFormProps = Omit<ManualAssetEditorProps, "open" | "onClose">;
 
 interface ValuationHistoryProps {
   asset: ManualAssetDTO;
+  deletable: boolean;
   onDeleteValuation: (fecha: string) => void;
 }
 
@@ -87,12 +92,12 @@ const MovementHistory = ({ asset, onDeleteMovement }: MovementHistoryProps) => {
   );
 };
 
-const ValuationHistory = ({ asset, onDeleteValuation }: ValuationHistoryProps) => {
+const ValuationHistory = ({ asset, deletable, onDeleteValuation }: ValuationHistoryProps) => {
   const rows = valuationsNewestFirst(asset).map(({ fecha, monto }) => (
     <ListItem
       key={fecha}
       disableGutters
-      secondaryAction={(
+      secondaryAction={deletable && (
         <IconButton
           edge="end"
           aria-label={`borrar valuación del ${fecha}`}
@@ -120,9 +125,11 @@ const ManualAssetForm = ({
 }: ManualAssetFormProps) => {
   const dates = useMemo(() => ({ today, yearStart }), [today, yearStart]);
   const {
-    draft, setNombre, setTipo, setMoneda, setMonto, setFecha, setClase, setOrigen, request,
+    draft, setNombre, setTipo, setMoneda, setMonto, setFecha, setClase, setOrigen, setInstrumento, setCantidad,
+    setCantidadInicial, instrumentOptions, optionsLoading, quote, quoteError, quantityText, request,
   } = useManualAssetForm(asset, dates, presetTipo);
   const editing = asset !== null;
+  const trackedAsset = asset !== null && isInstrumentAsset(asset) ? asset : null;
   const isInvestment = draft.tipo === "inversion";
 
   const changeNombre = (event: ChangeEvent<HTMLInputElement>) => setNombre(event.target.value);
@@ -141,6 +148,8 @@ const ManualAssetForm = ({
   const changeOrigen = (_event: MouseEvent<HTMLElement>, value: unknown) => {
     if (isAssetOrigin(value)) setOrigen(value);
   };
+  const changeInstrumento = (value: InstrumentOptionDTO | null) => setInstrumento(value);
+  const changeCantidadInicial = (event: ChangeEvent<HTMLInputElement>) => setCantidadInicial(event.target.value);
   const save = () => {
     if (request) onSave(request);
   };
@@ -153,7 +162,7 @@ const ManualAssetForm = ({
     <Button fullWidth color="error" onClick={onDelete} sx={tapTargetSx}>Borrar</Button>
   );
   const history = asset && asset.valuaciones.length > 1 && (
-    <ValuationHistory asset={asset} onDeleteValuation={onDeleteValuation} />
+    <ValuationHistory asset={asset} deletable={trackedAsset === null} onDeleteValuation={onDeleteValuation} />
   );
   const movements = asset && asset.movimientos.length > 0 && (
     <MovementHistory asset={asset} onDeleteMovement={onDeleteMovement} />
@@ -162,6 +171,54 @@ const ManualAssetForm = ({
     <TextField select label="Clase" value={draft.clase ?? ""} onChange={changeClase} fullWidth>
       {classOptions}
     </TextField>
+  );
+  const instrumentField = isInvestment && (trackedAsset !== null || (!editing && draft.clase !== null)) && (
+    <InstrumentField
+      options={trackedAsset ? [] : instrumentOptions}
+      value={trackedAsset ? { ticker: trackedAsset.instrumento.ticker, fuente: trackedAsset.instrumento.fuente } : draft.instrumento}
+      loading={optionsLoading}
+      disabled={trackedAsset !== null}
+      onChange={changeInstrumento}
+    />
+  );
+  const quantityField = !editing && draft.instrumento !== null && (
+    <QuantityField
+      value={quantityText}
+      unit={unitLabel(draft.instrumento.fuente, draft.instrumento.ticker)}
+      hint={quote ? quoteHint(quote, draft.moneda) : ""}
+      error={quoteError}
+      onChange={setCantidad}
+    />
+  );
+  const initialQuantityField = trackedAsset !== null && trackedAsset.instrumento.cantidadInicial > 0 && (
+    <TextField
+      label="Cantidad inicial"
+      value={draft.cantidadInicial}
+      onChange={changeCantidadInicial}
+      fullWidth
+      slotProps={{ htmlInput: { inputMode: "decimal" } }}
+    />
+  );
+  const valueFields = trackedAsset === null && (
+    <>
+      <TextField
+        label={VALUE_LABELS[draft.moneda]}
+        value={draft.monto}
+        onChange={changeMonto}
+        fullWidth
+        slotProps={{ htmlInput: { inputMode: "decimal" } }}
+      />
+      {quantityField}
+      <TextField
+        type="date"
+        label="Fecha de valuación"
+        value={draft.fecha}
+        onChange={changeFecha}
+        fullWidth
+        helperText={DATE_HELPER}
+        slotProps={{ inputLabel: { shrink: true }, htmlInput: { max: today } }}
+      />
+    </>
   );
   const originField = isInvestment && !editing && (
     <ToggleButtonGroup exclusive fullWidth orientation="vertical" aria-label="origen" value={draft.origen} onChange={changeOrigen}>
@@ -182,6 +239,7 @@ const ManualAssetForm = ({
         {typeOptions}
       </TextField>
       {classField}
+      {instrumentField}
       <Box>
         <ToggleButtonGroup
           exclusive
@@ -197,22 +255,8 @@ const ManualAssetForm = ({
         {currencyHint}
       </Box>
       {originField}
-      <TextField
-        label={VALUE_LABELS[draft.moneda]}
-        value={draft.monto}
-        onChange={changeMonto}
-        fullWidth
-        slotProps={{ htmlInput: { inputMode: "decimal" } }}
-      />
-      <TextField
-        type="date"
-        label="Fecha de valuación"
-        value={draft.fecha}
-        onChange={changeFecha}
-        fullWidth
-        helperText={DATE_HELPER}
-        slotProps={{ inputLabel: { shrink: true }, htmlInput: { max: today } }}
-      />
+      {valueFields}
+      {initialQuantityField}
       {errorAlert}
       <Box sx={{ display: "flex", gap: 1 }}>
         {deleteButton}

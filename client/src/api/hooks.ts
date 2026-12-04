@@ -2,7 +2,7 @@ import { keepPreviousData, useMutation, useQueries, useQuery, useQueryClient, ty
 import type {
   AutoCouponDTO, AutoSummaryDTO, BudgetDTO, BudgetInput, BudgetPatch, BudgetSpendingDTO, CardServiceDTO, CashFlowDTO, CategoryRuleDTO, CategoryStat,
   CreditSummaryDTO, FixedServiceCreateDTO, FixedServiceDTO, FixedServiceUpdateDTO, FutureInstallmentStat, FutureInstallmentMonth, MailNoticeDTO, MailSource, MailSourceStatusDTO, MailSyncRunDTO, ImportResultUnionDTO,
-  ImportedFileDTO, InboxRuleResultDTO, InflationRateDTO, InstallmentPurchaseDTO, InvestmentMovementCreateDTO, InvestmentMovementUpdateDTO, InvestmentsDTO,
+  ImportedFileDTO, InboxRuleResultDTO, InflationRateDTO, InstallmentPurchaseDTO, InstrumentOptionDTO, InstrumentPriceDTO, InvestmentClass, InvestmentMovementCreateDTO, InvestmentMovementUpdateDTO, InvestmentsDTO,
   MacroRefreshDTO, MacroSeriesDTO,
   ManualAssetCreateDTO, ManualAssetDTO, ManualAssetUpdateDTO, MerchantStat, MonthlyStat, MonthlyUsdStat, MortgageCouponDTO,
   NetWorthDTO, OficialRateDTO, PayslipDTO, PayslipSummaryDTO, StatementDTO, StatementReviewDTO, StatementReviewKeysDTO,
@@ -10,6 +10,7 @@ import type {
 } from "@ledgerly/shared";
 import { applyReviewedDelta } from "../statementReview.js";
 import type { InvestmentPeriod } from "../investments.js";
+import type { InstrumentPriceQuery } from "../instruments.js";
 import { apiFetch } from "./client.js";
 
 export interface StatFilters { currency: "ARS" | "USD"; from?: string; to?: string; cardLabel?: string; year?: string[]; }
@@ -399,6 +400,29 @@ export function useDeleteInvestmentMovement() {
     mutationFn: ({ id, movementId }: { id: string; movementId: string }) =>
       apiFetch<ManualAssetDTO>(`/net-worth/assets/${id}/movements/${movementId}`, { method: "DELETE" }),
     onSuccess: () => invalidateAssets(qc),
+  });
+}
+
+const INSTRUMENT_OPTIONS_STALE_MS = 1000 * 60 * 10;
+
+const instrumentPricePath = ({ fuente, ticker, fecha, moneda }: InstrumentPriceQuery): string =>
+  `/net-worth/instruments/${fuente}/${encodeURIComponent(ticker)}/price${qs({ fecha, moneda })}`;
+
+export function useInstrumentOptions(clase: InvestmentClass | null) {
+  return useQuery({
+    queryKey: ["instrument-options", clase],
+    queryFn: () => apiFetch<InstrumentOptionDTO[]>(`/net-worth/instruments${qs({ clase })}`),
+    enabled: clase !== null,
+    staleTime: INSTRUMENT_OPTIONS_STALE_MS,
+  });
+}
+
+export function useInstrumentPrice(query: InstrumentPriceQuery | null) {
+  return useQuery({
+    queryKey: ["instrument-price", query?.fuente, query?.ticker, query?.fecha, query?.moneda],
+    queryFn: () => apiFetch<InstrumentPriceDTO>(query ? instrumentPricePath(query) : ""),
+    enabled: query !== null,
+    retry: false,
   });
 }
 

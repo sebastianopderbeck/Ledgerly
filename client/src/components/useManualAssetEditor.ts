@@ -27,7 +27,10 @@ export interface ManualAssetEditorState {
 const findAsset = (assets: ManualAssetDTO[], id: string | null): ManualAssetDTO | null =>
   (id === null ? null : assets.find((asset) => asset.id === id) ?? null);
 
-export const useManualAssetEditor = (assets: ManualAssetDTO[]): ManualAssetEditorState => {
+export const useManualAssetEditor = (
+  assets: ManualAssetDTO[],
+  onSaved?: (asset: ManualAssetDTO) => void,
+): ManualAssetEditorState => {
   const [open, setOpen] = useState(false);
   const [assetId, setAssetId] = useState<string | null>(null);
   const [presetTipo, setPresetTipo] = useState<ManualAssetType | undefined>(undefined);
@@ -58,12 +61,16 @@ export const useManualAssetEditor = (assets: ManualAssetDTO[]): ManualAssetEdito
   const close = useCallback(() => setOpen(false), []);
 
   const save = useCallback((request: AssetRequest) => {
+    const onSuccess = (saved: ManualAssetDTO) => {
+      close();
+      onSaved?.(saved);
+    };
     if (request.kind === "create") {
-      createAsset(request.body, { onSuccess: close });
+      createAsset(request.body, { onSuccess });
       return;
     }
-    updateAsset({ id: request.id, body: request.body }, { onSuccess: close });
-  }, [createAsset, updateAsset, close]);
+    updateAsset({ id: request.id, body: request.body }, { onSuccess });
+  }, [createAsset, updateAsset, close, onSaved]);
 
   const askDelete = useCallback(() => {
     setOpen(false);
