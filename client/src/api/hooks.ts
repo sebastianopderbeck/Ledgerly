@@ -1,4 +1,4 @@
-import { keepPreviousData, useMutation, useQueries, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
+import { keepPreviousData, skipToken, useMutation, useQueries, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import type {
   AutoCouponDTO, AutoSummaryDTO, BudgetDTO, BudgetInput, BudgetPatch, BudgetSpendingDTO, CardServiceDTO, CashFlowDTO, CategoryRuleDTO, CategoryStat,
   CreditSummaryDTO, FixedServiceCreateDTO, FixedServiceDTO, FixedServiceUpdateDTO, FutureInstallmentStat, FutureInstallmentMonth, MailNoticeDTO, MailSource, MailSourceStatusDTO, MailSyncRunDTO, ImportResultUnionDTO,
@@ -420,8 +420,7 @@ export function useInstrumentOptions(clase: InvestmentClass | null) {
 export function useInstrumentPrice(query: InstrumentPriceQuery | null) {
   return useQuery({
     queryKey: ["instrument-price", query?.fuente, query?.ticker, query?.fecha, query?.moneda],
-    queryFn: () => apiFetch<InstrumentPriceDTO>(query ? instrumentPricePath(query) : ""),
-    enabled: query !== null,
+    queryFn: query === null ? skipToken : () => apiFetch<InstrumentPriceDTO>(instrumentPricePath(query)),
     retry: false,
   });
 }
