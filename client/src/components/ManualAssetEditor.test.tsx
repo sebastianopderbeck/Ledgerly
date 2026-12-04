@@ -194,7 +194,7 @@ describe("ManualAssetEditor para inversiones", () => {
     expect(within(sheet).queryByRole("group", { name: "origen" })).not.toBeInTheDocument();
     const list = within(sheet).getByRole("list", { name: "aportes y retiros" });
     expect(within(list).getAllByRole("listitem")).toHaveLength(2);
-    await userEvent.click(within(sheet).getByRole("button", { name: "borrar retiro del 2026-07-01" }));
+    await userEvent.click(within(sheet).getByRole("button", { name: /^borrar retiro del 2026-07-01/ }));
     expect(onDeleteMovement).toHaveBeenCalledWith("m2");
   });
 

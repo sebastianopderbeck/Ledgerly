@@ -1,6 +1,6 @@
 import { useMemo, type ChangeEvent, type MouseEvent } from "react";
 import {
-  Alert, Box, Button, IconButton, List, ListItem, ListItemText, MenuItem, TextField, ToggleButton,
+  Alert, Box, Button, Divider, IconButton, List, ListItem, ListItemText, MenuItem, TextField, ToggleButton,
   ToggleButtonGroup, Typography,
 } from "@mui/material";
 import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
@@ -10,10 +10,12 @@ import {
 } from "@ledgerly/shared";
 import { formatMoney } from "../format.js";
 import { quoteHint, unitLabel } from "../instruments.js";
+import { movementRows } from "../investmentForms.js";
 import {
   ASSET_NAME_MAX_LENGTH, ASSET_ORIGIN_LABELS, ASSET_ORIGINS, ASSET_TYPE_LABELS, ASSET_TYPES, isAssetOrigin, isAssetType,
-  isCurrency, movementsNewestFirst, valuationsNewestFirst, type AssetRequest,
+  isCurrency, valuationsNewestFirst, type AssetRequest,
 } from "../netWorth.js";
+import { useIsMobile } from "../useIsMobile.js";
 import { InstrumentField } from "./InstrumentField.js";
 import { QuantityField } from "./QuantityField.js";
 import { ResponsiveSheet } from "./ResponsiveSheet.js";
@@ -62,30 +64,30 @@ const originButtons = ASSET_ORIGINS.map((origen) => (
   <ToggleButton key={origen} value={origen} sx={tapTargetSx}>{ASSET_ORIGIN_LABELS[origen]}</ToggleButton>
 ));
 
-const MOVEMENT_LABELS = { aporte: "aporte", retiro: "retiro" } as const;
+const FORM_SX = { display: "grid", gap: 2.5, pt: 1 };
+const PAIR_SX = { display: "grid", gap: 2, gridTemplateColumns: { xs: "1fr", sm: "1fr 1fr" } };
+const SINGLE_SX = { display: "grid" };
+const LIST_SECTION_SX = { display: "grid", gap: 1 };
+const DETAIL_TEXT_PROPS = { variant: "caption", color: "text.secondary" } as const;
 
 const MovementHistory = ({ asset, onDeleteMovement }: MovementHistoryProps) => {
-  const rows = movementsNewestFirst(asset).map(({ id, fecha, tipo, monto }) => (
+  const rows = movementRows([asset], asset.id).map(({ id, label, detalle, deleteLabel }) => (
     <ListItem
       key={id}
       disableGutters
       secondaryAction={(
-        <IconButton
-          edge="end"
-          aria-label={`borrar ${MOVEMENT_LABELS[tipo]} del ${fecha}`}
-          onClick={() => onDeleteMovement(id)}
-          sx={iconTapTargetSx}
-        >
+        <IconButton edge="end" aria-label={deleteLabel} onClick={() => onDeleteMovement(id)} sx={iconTapTargetSx}>
           <DeleteOutlineIcon />
         </IconButton>
       )}
     >
-      <ListItemText primary={`${fecha} · ${tipo === "aporte" ? "Aporte" : "Retiro"} · ${formatMoney(monto, asset.moneda)}`} />
+      <ListItemText primary={label} secondary={detalle} slotProps={{ secondary: DETAIL_TEXT_PROPS }} />
     </ListItem>
   ));
 
   return (
-    <Box>
+    <Box sx={LIST_SECTION_SX}>
+      <Divider />
       <Typography variant="subtitle2">Aportes y retiros</Typography>
       <List dense disablePadding aria-label="aportes y retiros">{rows}</List>
     </Box>
@@ -113,7 +115,8 @@ const ValuationHistory = ({ asset, deletable, onDeleteValuation }: ValuationHist
   ));
 
   return (
-    <Box>
+    <Box sx={LIST_SECTION_SX}>
+      <Divider />
       <Typography variant="subtitle2">Valuaciones</Typography>
       <List dense disablePadding aria-label="valuaciones">{rows}</List>
     </Box>
@@ -128,9 +131,12 @@ const ManualAssetForm = ({
     draft, setNombre, setTipo, setMoneda, setMonto, setFecha, setClase, setOrigen, setInstrumento, setCantidad,
     setCantidadInicial, instrumentOptions, optionsLoading, quote, quoteError, quantityText, request,
   } = useManualAssetForm(asset, dates, presetTipo);
+  const isMobile = useIsMobile();
   const editing = asset !== null;
   const trackedAsset = asset !== null && isInstrumentAsset(asset) ? asset : null;
   const isInvestment = draft.tipo === "inversion";
+  const typeRowSx = isInvestment ? PAIR_SX : SINGLE_SX;
+  const originOrientation = isMobile ? "vertical" : "horizontal";
 
   const changeNombre = (event: ChangeEvent<HTMLInputElement>) => setNombre(event.target.value);
   const changeTipo = (event: ChangeEvent<HTMLInputElement>) => {
@@ -199,35 +205,47 @@ const ManualAssetForm = ({
       slotProps={{ htmlInput: { inputMode: "decimal" } }}
     />
   );
+  const dateHelper = editing && (
+    <Typography variant="caption" color="text.secondary">{DATE_HELPER}</Typography>
+  );
   const valueFields = trackedAsset === null && (
     <>
-      <TextField
-        label={VALUE_LABELS[draft.moneda]}
-        value={draft.monto}
-        onChange={changeMonto}
-        fullWidth
-        slotProps={{ htmlInput: { inputMode: "decimal" } }}
-      />
+      <Box sx={PAIR_SX}>
+        <TextField
+          type="date"
+          label="Fecha de valuación"
+          value={draft.fecha}
+          onChange={changeFecha}
+          fullWidth
+          slotProps={{ inputLabel: { shrink: true }, htmlInput: { max: today } }}
+        />
+        <TextField
+          label={VALUE_LABELS[draft.moneda]}
+          value={draft.monto}
+          onChange={changeMonto}
+          fullWidth
+          slotProps={{ htmlInput: { inputMode: "decimal" } }}
+        />
+      </Box>
+      {dateHelper}
       {quantityField}
-      <TextField
-        type="date"
-        label="Fecha de valuación"
-        value={draft.fecha}
-        onChange={changeFecha}
-        fullWidth
-        helperText={DATE_HELPER}
-        slotProps={{ inputLabel: { shrink: true }, htmlInput: { max: today } }}
-      />
     </>
   );
   const originField = isInvestment && !editing && (
-    <ToggleButtonGroup exclusive fullWidth orientation="vertical" aria-label="origen" value={draft.origen} onChange={changeOrigen}>
+    <ToggleButtonGroup
+      exclusive
+      fullWidth
+      orientation={originOrientation}
+      aria-label="origen"
+      value={draft.origen}
+      onChange={changeOrigen}
+    >
       {originButtons}
     </ToggleButtonGroup>
   );
 
   return (
-    <Box sx={{ display: "grid", gap: 2, pt: 1 }}>
+    <Box sx={FORM_SX}>
       <TextField
         label="Nombre"
         value={draft.nombre}
@@ -235,10 +253,12 @@ const ManualAssetForm = ({
         fullWidth
         slotProps={{ htmlInput: { maxLength: ASSET_NAME_MAX_LENGTH } }}
       />
-      <TextField select label="Tipo" value={draft.tipo} onChange={changeTipo} fullWidth>
-        {typeOptions}
-      </TextField>
-      {classField}
+      <Box sx={typeRowSx}>
+        <TextField select label="Tipo" value={draft.tipo} onChange={changeTipo} fullWidth>
+          {typeOptions}
+        </TextField>
+        {classField}
+      </Box>
       {instrumentField}
       <Box>
         <ToggleButtonGroup
@@ -276,7 +296,7 @@ export const ManualAssetEditor = ({
   const title = asset ? "Editar activo" : "Nuevo activo";
 
   return (
-    <ResponsiveSheet open={open} onClose={onClose} title={title}>
+    <ResponsiveSheet open={open} onClose={onClose} title={title} maxWidth="sm">
       <ManualAssetForm
         key={asset?.id ?? `nuevo-${presetTipo ?? "libre"}`}
         asset={asset}
