@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { Dialog, DialogActions, DialogContent, DialogTitle } from "@mui/material";
+import { Dialog, DialogActions, DialogContent, DialogTitle, type DialogProps } from "@mui/material";
 import { useIsMobile } from "../useIsMobile.js";
 import { BottomSheet } from "./BottomSheet.js";
 
@@ -9,9 +9,10 @@ interface ResponsiveSheetProps {
   title: string;
   children: ReactNode;
   actions?: ReactNode;
+  maxWidth?: DialogProps["maxWidth"];
 }
 
-export const ResponsiveSheet = ({ open, onClose, title, children, actions }: ResponsiveSheetProps) => {
+export const ResponsiveSheet = ({ open, onClose, title, children, actions, maxWidth = "xs" }: ResponsiveSheetProps) => {
   const isMobile = useIsMobile();
 
   if (isMobile) {
@@ -23,7 +24,7 @@ export const ResponsiveSheet = ({ open, onClose, title, children, actions }: Res
   }
 
   return (
-    <Dialog open={open} onClose={onClose} fullWidth maxWidth="xs">
+    <Dialog open={open} onClose={onClose} fullWidth maxWidth={maxWidth}>
       <DialogTitle>{title}</DialogTitle>
       <DialogContent>{children}</DialogContent>
       {actions && <DialogActions>{actions}</DialogActions>}

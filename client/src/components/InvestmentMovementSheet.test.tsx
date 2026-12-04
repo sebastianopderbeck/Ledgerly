@@ -28,7 +28,7 @@ const setup = (assets: ManualAssetDTO[], assetId?: string) => {
   renderWithProviders(
     <InvestmentMovementSheet open assets={assets} assetId={assetId} today={TODAY} onClose={onClose} onSaved={onSaved} />,
   );
-  return { onClose, onSaved, sheet: screen.getByRole("dialog", { name: "Anotar aporte" }) };
+  return { onClose, onSaved, sheet: screen.getByRole("dialog", { name: "Anotar aporte o retiro" }) };
 };
 
 const RETIRO = { id: "m2", fecha: "2026-11-10", tipo: "retiro" as const, monto: 200000, cantidad: null };
@@ -48,7 +48,7 @@ const confirmDelete = async (label: string) => {
 
 const named = (label: string) => (name: string) => shown(name) === label;
 
-const reopenedSheet = () => screen.findByRole("dialog", { name: "Anotar aporte" });
+const reopenedSheet = () => screen.findByRole("dialog", { name: "Anotar aporte o retiro" });
 
 const postedBody = () => {
   const [url, init] = vi.mocked(fetch).mock.calls[0];
@@ -91,8 +91,8 @@ describe("InvestmentMovementSheet", () => {
     setup([CON_RETIRO, BINANCE], "a-bonos");
     const items = within(screen.getByRole("list", { name: "aportes y retiros" })).getAllByRole("listitem");
     expect(items.map((item) => shown(item.textContent ?? ""))).toEqual([
-      expect.stringContaining("2026-11-10 · Retiro · $ 200.000,00"),
-      expect.stringContaining("2026-06-10 · Aporte · $ 500.000,00"),
+      expect.stringMatching(/^Retiro · \$ 200\.000,00.*2026-11-10/),
+      expect.stringMatching(/^Aporte · \$ 500\.000,00.*2026-06-10/),
     ]);
   });
 

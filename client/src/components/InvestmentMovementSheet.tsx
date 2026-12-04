@@ -1,13 +1,14 @@
 import { useRef, type ChangeEvent, type MouseEvent } from "react";
 import {
-  Alert, Box, Button, IconButton, List, ListItem, ListItemText, TextField, ToggleButton, ToggleButtonGroup, Typography,
+  Alert, Box, Button, Divider, IconButton, List, ListItem, ListItemText, TextField, ToggleButton, ToggleButtonGroup,
+  Typography,
 } from "@mui/material";
 import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
 import EditOutlinedIcon from "@mui/icons-material/EditOutlined";
 import type { ManualAssetDTO } from "@ledgerly/shared";
 import {
-  AMOUNT_LABELS, MOVEMENT_TYPE_LABELS, MOVEMENT_TYPES, VALUE_AFTER_LABEL, deleteMovementMessage, isMovementType,
-  movementCorrectionTitle, type MovementRow,
+  AMOUNT_LABELS, MOVEMENT_SHEET_TITLE, MOVEMENT_TYPE_LABELS, MOVEMENT_TYPES, VALUE_AFTER_LABEL, deleteMovementMessage,
+  isMovementType, movementCorrectionTitle, type MovementRow,
 } from "../investmentForms.js";
 import { unitLabel } from "../instruments.js";
 import { ConfirmDialog } from "./ConfirmDialog.js";
@@ -43,13 +44,17 @@ interface MovementListProps {
 
 const VALUE_AFTER_HELPER = "Opcional: si lo anotás, el aporte ya queda valuado.";
 const MOVEMENT_ROW_SX = { pr: 11 };
+const FORM_SX = { display: "grid", gap: 2.5, pt: 1 };
+const DATE_AMOUNT_SX = { display: "grid", gap: 2, gridTemplateColumns: { xs: "1fr", sm: "1fr 1fr" } };
+const LIST_SECTION_SX = { display: "grid", gap: 1 };
+const DETAIL_TEXT_PROPS = { variant: "caption", color: "text.secondary" } as const;
 
 const typeButtons = MOVEMENT_TYPES.map((tipo) => (
   <ToggleButton key={tipo} value={tipo} sx={tapTargetSx}>{MOVEMENT_TYPE_LABELS[tipo]}</ToggleButton>
 ));
 
 const MovementList = ({ rows, deleting, onCorrect, onDelete }: MovementListProps) => {
-  const items = rows.map(({ id, label, correctLabel, deleteLabel }) => (
+  const items = rows.map(({ id, label, detalle, correctLabel, deleteLabel }) => (
     <ListItem
       key={id}
       disableGutters
@@ -65,12 +70,13 @@ const MovementList = ({ rows, deleting, onCorrect, onDelete }: MovementListProps
         </>
       )}
     >
-      <ListItemText primary={label} />
+      <ListItemText primary={label} secondary={detalle} slotProps={{ secondary: DETAIL_TEXT_PROPS }} />
     </ListItem>
   ));
 
   return (
-    <Box>
+    <Box sx={LIST_SECTION_SX}>
+      <Divider />
       <Typography variant="subtitle2">Aportes y retiros</Typography>
       <List dense disablePadding aria-label="aportes y retiros">{items}</List>
     </Box>
@@ -132,28 +138,30 @@ const MovementForm = ({ assets, assetId, today, onDone, onSaved }: MovementFormP
   const deleteMessage = pending ? deleteMovementMessage(pending, currency) : "";
 
   return (
-    <Box sx={{ display: "grid", gap: 2, pt: 1 }}>
+    <Box sx={FORM_SX}>
       <InvestmentAssetSelect value={draft.assetId} options={options} onChange={selectAsset} />
       {correctionHeading}
       <ToggleButtonGroup exclusive fullWidth aria-label="tipo de movimiento" value={draft.tipo} onChange={changeTipo}>
         {typeButtons}
       </ToggleButtonGroup>
-      <TextField
-        type="date"
-        label="Fecha"
-        value={draft.fecha}
-        onChange={changeFecha}
-        fullWidth
-        slotProps={{ inputLabel: { shrink: true }, htmlInput: { max: today } }}
-      />
-      <TextField
-        label={AMOUNT_LABELS[currency]}
-        value={draft.monto}
-        onChange={changeMonto}
-        inputRef={montoRef}
-        fullWidth
-        slotProps={{ htmlInput: { inputMode: "decimal" } }}
-      />
+      <Box sx={DATE_AMOUNT_SX}>
+        <TextField
+          type="date"
+          label="Fecha"
+          value={draft.fecha}
+          onChange={changeFecha}
+          fullWidth
+          slotProps={{ inputLabel: { shrink: true }, htmlInput: { max: today } }}
+        />
+        <TextField
+          label={AMOUNT_LABELS[currency]}
+          value={draft.monto}
+          onChange={changeMonto}
+          inputRef={montoRef}
+          fullWidth
+          slotProps={{ htmlInput: { inputMode: "decimal" } }}
+        />
+      </Box>
       {quantityField}
       {valueAfterField}
       {errorAlert}
@@ -179,7 +187,7 @@ const MovementForm = ({ assets, assetId, today, onDone, onSaved }: MovementFormP
 export const InvestmentMovementSheet = ({
   open, assets, assetId, today, onClose, onSaved,
 }: InvestmentMovementSheetProps) => (
-  <ResponsiveSheet open={open} onClose={onClose} title="Anotar aporte">
+  <ResponsiveSheet open={open} onClose={onClose} title={MOVEMENT_SHEET_TITLE} maxWidth="sm">
     <MovementForm
       key={assetId ?? "libre"}
       assets={assets}

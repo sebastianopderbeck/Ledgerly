@@ -49,7 +49,9 @@ export interface ValuationRow extends RowLabels {
   borrable: boolean;
 }
 
-export interface MovementRow extends InvestmentMovementDTO, RowLabels {}
+export interface MovementRow extends InvestmentMovementDTO, RowLabels {
+  detalle: string;
+}
 
 export interface MovementForm {
   draft: MovementDraft;
@@ -81,6 +83,8 @@ export const AMOUNT_LABELS: Record<Currency, string> = { ARS: "Monto en pesos", 
 export const VALUE_LABELS: Record<Currency, string> = { ARS: "Valor en pesos", USD: "Valor en dólares" };
 
 export const VALUE_AFTER_LABEL = "Valor de la inversión después del aporte";
+
+export const MOVEMENT_SHEET_TITLE = "Anotar aporte o retiro";
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -221,15 +225,16 @@ export const movementRows = (assets: ManualAssetDTO[], assetId: string): Movemen
   return movementsNewestFirst(asset).map((movimiento) => {
     const { fecha, tipo, monto } = movimiento;
     const importe = formatMoney(monto, asset.moneda);
-    const detalle = `${movementTypeName(tipo)} del ${fecha} de ${importe}`;
+    const descripcion = `${movementTypeName(tipo)} del ${fecha} de ${importe}`;
     const cantidad = movimiento.cantidad !== null && isInstrumentAsset(asset)
       ? ` · ${formatQuantity(movimiento.cantidad, asset.instrumento.fuente)} ${asset.instrumento.ticker}`
       : "";
     return {
       ...movimiento,
-      label: `${fecha} · ${MOVEMENT_TYPE_LABELS[tipo]} · ${importe}${cantidad}`,
-      correctLabel: `corregir ${detalle}`,
-      deleteLabel: `borrar ${detalle}`,
+      label: `${MOVEMENT_TYPE_LABELS[tipo]} · ${importe}`,
+      detalle: `${fecha}${cantidad}`,
+      correctLabel: `corregir ${descripcion}`,
+      deleteLabel: `borrar ${descripcion}`,
     };
   });
 };

@@ -130,9 +130,9 @@ describe("InvestmentsPage", () => {
     renderPage();
     await screen.findByText("Tenés hoy");
     await userEvent.click(screen.getByRole("button", { name: "Anotar aporte" }));
-    expect(screen.getByRole("dialog", { name: "Anotar aporte" })).toBeInTheDocument();
+    expect(screen.getByRole("dialog", { name: "Anotar aporte o retiro" })).toBeInTheDocument();
     await userEvent.keyboard("{Escape}");
-    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Anotar aporte" })).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByRole("dialog", { name: "Anotar aporte o retiro" })).not.toBeInTheDocument());
     await userEvent.click(screen.getByRole("button", { name: "editar Binance" }));
     expect(screen.getByRole("dialog", { name: "Editar activo" })).toBeInTheDocument();
   });
@@ -155,7 +155,7 @@ describe("InvestmentsPage", () => {
     renderPage();
     await screen.findByText("Tenés hoy");
     await userEvent.click(screen.getByRole("button", { name: "Anotar aporte" }));
-    const sheet = screen.getByRole("dialog", { name: "Anotar aporte" });
+    const sheet = screen.getByRole("dialog", { name: "Anotar aporte o retiro" });
     await userEvent.type(within(sheet).getByRole("textbox", { name: "Monto en pesos" }), "500.000");
     await within(sheet).findByDisplayValue("108");
     await userEvent.click(within(sheet).getByRole("button", { name: "Guardar" }));

@@ -152,11 +152,11 @@ describe("movementRows", () => {
   it("lista los aportes y retiros del más nuevo al más viejo", () => {
     expect(movementRows([CON_RETIRO, BINANCE], "a-bonos").map(legible)).toEqual([
       {
-        ...RETIRO, label: "2026-11-10 · Retiro · $ 200.000,00",
+        ...RETIRO, label: "Retiro · $ 200.000,00", detalle: "2026-11-10",
         correctLabel: "corregir retiro del 2026-11-10 de $ 200.000,00", deleteLabel: "borrar retiro del 2026-11-10 de $ 200.000,00",
       },
       {
-        ...APORTE, label: "2026-06-10 · Aporte · $ 500.000,00",
+        ...APORTE, label: "Aporte · $ 500.000,00", detalle: "2026-06-10",
         correctLabel: "corregir aporte del 2026-06-10 de $ 500.000,00", deleteLabel: "borrar aporte del 2026-06-10 de $ 500.000,00",
       },
     ]);
@@ -244,7 +244,7 @@ describe("movimientos con instrumento", () => {
   });
 
   it("la fila de un movimiento con cantidad la muestra", () => {
-    expect(shown(movementRows([GGAL], "a-ggal")[0].label)).toMatch(/· 5 GGAL$/);
+    expect(shown(movementRows([GGAL], "a-ggal")[0].detalle)).toMatch(/· 5 GGAL$/);
   });
 
   it("movementPriceQuery pide el precio del instrumento en la moneda del activo", () => {
