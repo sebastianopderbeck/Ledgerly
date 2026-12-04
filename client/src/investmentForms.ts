@@ -1,8 +1,10 @@
-import type {
-  AssetValuationDTO, Currency, InvestmentMovementCreateDTO, InvestmentMovementDTO, InvestmentMovementType,
-  InvestmentMovementUpdateDTO, ManualAssetDTO, ManualAssetUpdateDTO,
+import {
+  isInstrumentAsset,
+  type AssetValuationDTO, type Currency, type InvestmentMovementCreateDTO, type InvestmentMovementDTO,
+  type InvestmentMovementType, type InvestmentMovementUpdateDTO, type ManualAssetDTO, type ManualAssetUpdateDTO,
 } from "@ledgerly/shared";
 import { formatMoney } from "./format.js";
+import { formatQuantity, manualValueAssets, quantityValue, type InstrumentPriceQuery } from "./instruments.js";
 import { classLabel } from "./investments.js";
 import { formatMoneyInput, parseMoneyInput } from "./moneyInput.js";
 import { latestValuation, movementsNewestFirst, valuationsNewestFirst } from "./netWorth.js";
@@ -18,6 +20,8 @@ export interface MovementDraft {
   fecha: string;
   monto: string;
   valor: string;
+  cantidad: string;
+  cantidadEditada: boolean;
 }
 
 export interface ValueDraft {
@@ -91,6 +95,9 @@ export const isMovementType = (value: unknown): value is InvestmentMovementType 
 export const investmentOptions = (assets: ManualAssetDTO[]): InvestmentOption[] =>
   assets.map(({ id, nombre, clase, moneda }) => ({ id, label: `${nombre} · ${classLabel(clase)} · ${moneda}` }));
 
+export const valueOptions = (assets: ManualAssetDTO[]): InvestmentOption[] =>
+  investmentOptions(manualValueAssets(assets));
+
 export const currencyOf = (assets: ManualAssetDTO[], assetId: string): Currency =>
   findAsset(assets, assetId)?.moneda ?? "ARS";
 
@@ -100,16 +107,43 @@ export const movementDraftFrom = (assets: ManualAssetDTO[], today: string, asset
   fecha: today,
   monto: "",
   valor: "",
+  cantidad: "",
+  cantidadEditada: false,
 });
 
-export function movementRequest(draft: MovementDraft, today: string): MovementRequest | null {
+export const movementDraftWithQuantityReset = (
+  draft: MovementDraft,
+  patch: Partial<Pick<MovementDraft, "fecha" | "assetId">>,
+): MovementDraft => ({ ...draft, ...patch, cantidadEditada: false });
+
+export const editMovementQuantity = (draft: MovementDraft, texto: string): MovementDraft => ({
+  ...draft, cantidad: texto, cantidadEditada: true,
+});
+
+export function movementPriceQuery(draft: MovementDraft, assets: ManualAssetDTO[], today: string): InstrumentPriceQuery | null {
+  const asset = findAsset(assets, draft.assetId);
+  if (!asset || !isInstrumentAsset(asset) || !isValidDate(draft.fecha, today)) return null;
+  const { fuente, ticker } = asset.instrumento;
+  return { fuente, ticker, fecha: draft.fecha, moneda: asset.moneda };
+}
+
+export function movementRequest(
+  draft: MovementDraft,
+  today: string,
+  assets: ManualAssetDTO[],
+  propuesta: number | null,
+): MovementRequest | null {
   const monto = parseMoneyInput(draft.monto);
+  if (draft.assetId === "" || monto === null || monto <= 0 || !isValidDate(draft.fecha, today)) return null;
+  const asset = findAsset(assets, draft.assetId);
+  const base = { fecha: draft.fecha, tipo: draft.tipo, monto };
+  if (asset && isInstrumentAsset(asset)) {
+    const cantidad = quantityValue(draft.cantidadEditada, draft.cantidad, propuesta);
+    return cantidad === null ? null : { id: draft.assetId, body: { ...base, cantidad } };
+  }
   const valor = draft.valor.trim() === "" ? undefined : parseMoneyInput(draft.valor);
-  if (draft.assetId === "" || monto === null || monto <= 0 || valor === null || !isValidDate(draft.fecha, today)) return null;
-  return {
-    id: draft.assetId,
-    body: { fecha: draft.fecha, tipo: draft.tipo, monto, ...(valor === undefined ? {} : { valor }) },
-  };
+  if (valor === null) return null;
+  return { id: draft.assetId, body: { ...base, ...(valor === undefined ? {} : { valor }) } };
 }
 
 export function valueDraftFrom(assets: ManualAssetDTO[], today: string, assetId?: string): ValueDraft {
@@ -168,18 +202,31 @@ export const movementRows = (assets: ManualAssetDTO[], assetId: string): Movemen
     const { fecha, tipo, monto } = movimiento;
     const importe = formatMoney(monto, asset.moneda);
     const detalle = `${movementTypeName(tipo)} del ${fecha} de ${importe}`;
+    const cantidad = movimiento.cantidad !== null && isInstrumentAsset(asset)
+      ? ` · ${formatQuantity(movimiento.cantidad, asset.instrumento.fuente)} ${asset.instrumento.ticker}`
+      : "";
     return {
       ...movimiento,
-      label: `${fecha} · ${MOVEMENT_TYPE_LABELS[tipo]} · ${importe}`,
+      label: `${fecha} · ${MOVEMENT_TYPE_LABELS[tipo]} · ${importe}${cantidad}`,
       correctLabel: `corregir ${detalle}`,
       deleteLabel: `borrar ${detalle}`,
     };
   });
 };
 
-export const movementCorrectionDraft = (assetId: string, { fecha, tipo, monto }: InvestmentMovementDTO): MovementDraft => ({
-  assetId, tipo, fecha, monto: formatMoneyInput(monto), valor: "",
-});
+export function movementCorrectionDraft(
+  assetId: string,
+  { fecha, tipo, monto, cantidad }: InvestmentMovementDTO,
+  assets: ManualAssetDTO[],
+): MovementDraft {
+  const asset = findAsset(assets, assetId);
+  const cantidadTexto = cantidad !== null && asset && isInstrumentAsset(asset)
+    ? formatQuantity(cantidad, asset.instrumento.fuente)
+    : "";
+  return {
+    assetId, tipo, fecha, monto: formatMoneyInput(monto), valor: "", cantidad: cantidadTexto, cantidadEditada: cantidadTexto !== "",
+  };
+}
 
 export const movementCorrectionTitle = ({ fecha, tipo }: InvestmentMovementDTO): string =>
   `Corregir ${movementTypeName(tipo)} del ${fecha}`;
@@ -187,10 +234,15 @@ export const movementCorrectionTitle = ({ fecha, tipo }: InvestmentMovementDTO):
 export const deleteMovementMessage = ({ fecha, tipo, monto }: InvestmentMovementDTO, moneda: Currency): string =>
   `¿Borrar el ${movementTypeName(tipo)} del ${fecha} (${formatMoney(monto, moneda)})?`;
 
-export function movementUpdateRequest(draft: MovementDraft, today: string, movementId: string): MovementUpdateRequest | null {
-  const monto = parseMoneyInput(draft.monto);
-  if (draft.assetId === "" || monto === null || monto <= 0 || !isValidDate(draft.fecha, today)) return null;
-  return { id: draft.assetId, movementId, body: { fecha: draft.fecha, tipo: draft.tipo, monto } };
+export function movementUpdateRequest(
+  draft: MovementDraft,
+  today: string,
+  movementId: string,
+  assets: ManualAssetDTO[],
+  propuesta: number | null,
+): MovementUpdateRequest | null {
+  const request = movementRequest({ ...draft, valor: "" }, today, assets, propuesta);
+  return request ? { id: request.id, movementId, body: request.body } : null;
 }
 
 export const movementFormAfterDeletion = (

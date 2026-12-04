@@ -23,7 +23,7 @@ export const useManualAssetForm = (
   presetTipo?: ManualAssetType,
 ): ManualAssetFormState => {
   const [draft, setDraft] = useState<AssetDraft>(() => assetDraftFrom(asset, dates, presetTipo));
-  const request = useMemo(() => assetRequest(draft, asset, dates.today), [draft, asset, dates.today]);
+  const request = useMemo(() => assetRequest(draft, asset, dates.today, null), [draft, asset, dates.today]);
 
   const setField = <Field extends keyof AssetDraft>(field: Field) => (value: AssetDraft[Field]) =>
     setDraft((current) => ({ ...current, [field]: value }));

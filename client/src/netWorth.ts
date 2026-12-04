@@ -1,7 +1,9 @@
-import type {
-  AssetValuationDTO, Currency, InvestmentClass, InvestmentMovementDTO, ManualAssetCreateDTO, ManualAssetDTO, ManualAssetType, ManualAssetUpdateDTO,
-  NetWorthDTO, NetWorthItemDTO, NetWorthMonthDTO, NetWorthTotals,
+import {
+  INSTRUMENT_SOURCES_BY_CLASS, isInstrumentAsset,
+  type AssetValuationDTO, type Currency, type InstrumentAsset, type InstrumentOptionDTO, type InvestmentClass, type InvestmentMovementDTO, type ManualAssetCreateDTO, type ManualAssetDTO, type ManualAssetType,
+  type ManualAssetUpdateDTO, type NetWorthDTO, type NetWorthItemDTO, type NetWorthMonthDTO, type NetWorthTotals,
 } from "@ledgerly/shared";
+import { formatQuantity, quantityValue, type InstrumentPriceQuery } from "./instruments.js";
 import { formatMoneyInput, parseMoneyInput } from "./moneyInput.js";
 
 export type AssetOrigin = "tenia" | "ahora";
@@ -14,6 +16,10 @@ export interface AssetDraft {
   fecha: string;
   clase: InvestmentClass | null;
   origen: AssetOrigin;
+  instrumento: InstrumentOptionDTO | null;
+  cantidad: string;
+  cantidadEditada: boolean;
+  cantidadInicial: string;
 }
 
 export interface DraftDates {
@@ -111,12 +117,42 @@ export function valuationsNewestFirst(asset: ManualAssetDTO): AssetValuationDTO[
   return [...asset.valuaciones].sort((a, b) => b.fecha.localeCompare(a.fecha));
 }
 
+export function draftWithQuantityReset(
+  draft: AssetDraft,
+  patch: Partial<Pick<AssetDraft, "fecha" | "moneda" | "origen">>,
+): AssetDraft {
+  return { ...draft, ...patch, cantidadEditada: false };
+}
+
 export function draftWithOrigin(draft: AssetDraft, origen: AssetOrigin, dates: DraftDates): AssetDraft {
-  return { ...draft, origen, fecha: origen === "tenia" ? dates.yearStart : dates.today };
+  return draftWithQuantityReset(draft, { origen, fecha: origen === "tenia" ? dates.yearStart : dates.today });
+}
+
+export const editQuantity = (draft: AssetDraft, texto: string): AssetDraft => ({
+  ...draft, cantidad: texto, cantidadEditada: true,
+});
+
+export function draftWithInstrument(draft: AssetDraft, instrumento: InstrumentOptionDTO | null): AssetDraft {
+  const nombre = draft.nombre.trim();
+  const followsTicker = nombre === "" || nombre === draft.instrumento?.ticker;
+  return {
+    ...draft,
+    instrumento,
+    cantidad: "",
+    cantidadEditada: false,
+    nombre: followsTicker ? (instrumento?.ticker ?? "") : draft.nombre,
+  };
+}
+
+export function draftWithClase(draft: AssetDraft, clase: InvestmentClass | null): AssetDraft {
+  const next = { ...draft, clase };
+  const keepsInstrument = clase !== null && draft.instrumento !== null
+    && INSTRUMENT_SOURCES_BY_CLASS[clase].includes(draft.instrumento.fuente);
+  return keepsInstrument ? next : draftWithInstrument(next, null);
 }
 
 export function draftWithTipo(draft: AssetDraft, tipo: ManualAssetType, dates: DraftDates, isNew: boolean): AssetDraft {
-  if (tipo !== INVESTMENT) return { ...draft, tipo, clase: null };
+  if (tipo !== INVESTMENT) return draftWithInstrument({ ...draft, tipo, clase: null }, null);
   const next = { ...draft, tipo };
   return isNew && draft.tipo !== INVESTMENT ? draftWithOrigin(next, "tenia", dates) : next;
 }
@@ -125,6 +161,7 @@ export function assetDraftFrom(asset: ManualAssetDTO | null, dates: DraftDates, 
   if (!asset) {
     const empty: AssetDraft = {
       nombre: "", tipo: "cuenta", moneda: "ARS", monto: "", fecha: dates.today, clase: null, origen: "tenia",
+      instrumento: null, cantidad: "", cantidadEditada: false, cantidadInicial: "",
     };
     return presetTipo ? draftWithTipo(empty, presetTipo, dates, true) : empty;
   }
@@ -137,6 +174,12 @@ export function assetDraftFrom(asset: ManualAssetDTO | null, dates: DraftDates, 
     fecha: dates.today,
     clase: asset.clase,
     origen: "tenia",
+    instrumento: null,
+    cantidad: "",
+    cantidadEditada: false,
+    cantidadInicial: isInstrumentAsset(asset)
+      ? formatQuantity(asset.instrumento.cantidadInicial, asset.instrumento.fuente)
+      : "",
   };
 }
 
@@ -161,19 +204,59 @@ const updateBody = (
   };
 };
 
-const createBody = (draft: AssetDraft, nombre: string, valuacion: AssetValuationDTO): ManualAssetCreateDTO => {
+const instrumentUpdateBody = (
+  asset: InstrumentAsset,
+  nombre: string,
+  cantidadInicial: number,
+): ManualAssetUpdateDTO => ({
+  ...(nombre !== asset.nombre ? { nombre } : {}),
+  ...(cantidadInicial !== asset.instrumento.cantidadInicial ? { cantidadInicial } : {}),
+});
+
+const createBody = (
+  draft: AssetDraft,
+  nombre: string,
+  valuacion: AssetValuationDTO,
+  cantidad: number | null,
+): ManualAssetCreateDTO | null => {
   const base = { nombre, tipo: draft.tipo, moneda: draft.moneda };
   if (draft.tipo !== INVESTMENT || draft.clase === null) return { ...base, valuacion };
-  return { ...base, clase: draft.clase, ...(draft.origen === "ahora" ? { aporteInicial: true } : {}), valuacion };
+  const aporte = draft.origen === "ahora" ? { aporteInicial: true } : {};
+  if (draft.instrumento === null) return { ...base, clase: draft.clase, ...aporte, valuacion };
+  if (cantidad === null) return null;
+  const { ticker, fuente } = draft.instrumento;
+  return { ...base, clase: draft.clase, ...aporte, valuacion, instrumento: { ticker, fuente, cantidad } };
 };
 
-export function assetRequest(draft: AssetDraft, asset: ManualAssetDTO | null, today: string): AssetRequest | null {
+export function assetPriceQuery(draft: AssetDraft, today: string): InstrumentPriceQuery | null {
+  if (draft.instrumento === null || !isValidDate(draft.fecha, today)) return null;
+  return { fuente: draft.instrumento.fuente, ticker: draft.instrumento.ticker, fecha: draft.fecha, moneda: draft.moneda };
+}
+
+const instrumentAssetRequest = (draft: AssetDraft, asset: InstrumentAsset, nombre: string): AssetRequest | null => {
+  const cantidadInicial = parseMoneyInput(draft.cantidadInicial);
+  if (cantidadInicial === null || cantidadInicial < 0) return null;
+  const body = instrumentUpdateBody(asset, nombre, cantidadInicial);
+  return Object.keys(body).length > 0 ? { kind: "update", id: asset.id, body } : null;
+};
+
+export function assetRequest(
+  draft: AssetDraft,
+  asset: ManualAssetDTO | null,
+  today: string,
+  propuesta: number | null,
+): AssetRequest | null {
   const nombre = draft.nombre.trim();
+  if (!isValidName(nombre)) return null;
+  if (asset && isInstrumentAsset(asset)) return instrumentAssetRequest(draft, asset, nombre);
   const monto = parseMoneyInput(draft.monto);
-  if (!isValidName(nombre) || monto === null || !isValidDate(draft.fecha, today)) return null;
+  if (monto === null || !isValidDate(draft.fecha, today)) return null;
   if (draft.tipo === INVESTMENT && draft.clase === null) return null;
   const valuacion = { fecha: draft.fecha, monto };
-  if (!asset) return { kind: "create", body: createBody(draft, nombre, valuacion) };
+  if (!asset) {
+    const body = createBody(draft, nombre, valuacion, quantityValue(draft.cantidadEditada, draft.cantidad, propuesta));
+    return body ? { kind: "create", body } : null;
+  }
   const body = updateBody(draft, asset, nombre, valuacion, today);
   return Object.keys(body).length > 0 ? { kind: "update", id: asset.id, body } : null;
 }

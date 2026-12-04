@@ -1,7 +1,8 @@
 import { describe, it, expect } from "vitest";
+import type { ManualAssetDTO } from "@ledgerly/shared";
 import { BINANCE, BONOS, shown } from "./testing/investmentFixtures.js";
 import {
-  correctionDraft, correctionTitle, deleteMovementMessage, deleteValuationMessage, formAfterDeletion, investmentOptions,
+  correctionDraft, correctionTitle, deleteMovementMessage, deleteValuationMessage, formAfterDeletion, investmentOptions, editMovementQuantity, movementDraftWithQuantityReset, movementPriceQuery, valueOptions,
   movementCorrectionDraft, movementCorrectionTitle, movementDraftFrom, movementFormAfterDeletion, movementRequest, movementRows, movementTypeName,
   movementUpdateRequest, valuationRows, valueDraftFrom, valueRequest, type MovementDraft,
 } from "./investmentForms.js";
@@ -19,7 +20,7 @@ const legible = <Row extends LabeledRow>(row: Row): Row => ({
 });
 
 const movement = (overrides: Partial<MovementDraft> = {}): MovementDraft => ({
-  assetId: "a", tipo: "aporte", fecha: "2026-11-30", monto: "500.000", valor: "", ...overrides,
+  assetId: "a", tipo: "aporte", fecha: "2026-11-30", monto: "500.000", valor: "", cantidad: "", cantidadEditada: false, ...overrides,
 });
 
 describe("investmentOptions", () => {
@@ -35,17 +36,19 @@ describe("movementDraftFrom", () => {
   it("preelige la inversión pedida o la única que hay", () => {
     expect(movementDraftFrom([BONOS, BINANCE], TODAY).assetId).toBe("");
     expect(movementDraftFrom([BONOS, BINANCE], TODAY, "a-bin").assetId).toBe("a-bin");
-    expect(movementDraftFrom([BONOS], TODAY)).toEqual({ assetId: "a-bonos", tipo: "aporte", fecha: TODAY, monto: "", valor: "" });
+    expect(movementDraftFrom([BONOS], TODAY)).toEqual({
+      assetId: "a-bonos", tipo: "aporte", fecha: TODAY, monto: "", valor: "", cantidad: "", cantidadEditada: false,
+    });
   });
 });
 
 describe("movementRequest", () => {
   it("arma el movimiento con el monto en formato argentino", () => {
-    expect(movementRequest(movement(), TODAY)).toEqual({ id: "a", body: { fecha: "2026-11-30", tipo: "aporte", monto: 500000 } });
+    expect(movementRequest(movement(), TODAY, [], null)).toEqual({ id: "a", body: { fecha: "2026-11-30", tipo: "aporte", monto: 500000 } });
   });
 
   it("con valor también manda la valuación", () => {
-    expect(movementRequest(movement({ valor: "1.800.000" }), TODAY)?.body).toEqual({
+    expect(movementRequest(movement({ valor: "1.800.000" }), TODAY, [], null)?.body).toEqual({
       fecha: "2026-11-30", tipo: "aporte", monto: 500000, valor: 1800000,
     });
   });
@@ -57,7 +60,7 @@ describe("movementRequest", () => {
     ["fecha futura", movement({ fecha: "2026-12-02" })],
     ["valor inválido", movement({ valor: "abc" })],
   ])("con %s no hay pedido", (_caso, draft) => {
-    expect(movementRequest(draft, TODAY)).toBeNull();
+    expect(movementRequest(draft, TODAY, [], null)).toBeNull();
   });
 });
 
@@ -170,8 +173,8 @@ describe("movementTypeName", () => {
 
 describe("corrección de un movimiento", () => {
   it("carga el movimiento en el borrador sin valor después", () => {
-    expect(movementCorrectionDraft("a-bonos", APORTE)).toEqual({
-      assetId: "a-bonos", tipo: "aporte", fecha: "2026-06-10", monto: "500.000", valor: "",
+    expect(movementCorrectionDraft("a-bonos", APORTE, [BONOS])).toEqual({
+      assetId: "a-bonos", tipo: "aporte", fecha: "2026-06-10", monto: "500.000", valor: "", cantidad: "", cantidadEditada: false,
     });
   });
 
@@ -182,24 +185,75 @@ describe("corrección de un movimiento", () => {
   });
 
   it("arma el pedido de corrección sin valor", () => {
-    expect(movementUpdateRequest(movement({ assetId: "a-bonos", valor: "1.000" }), TODAY, "m1")).toEqual({
+    expect(movementUpdateRequest(movement({ assetId: "a-bonos", valor: "1.000" }), TODAY, "m1", [BONOS], null)).toEqual({
       id: "a-bonos", movementId: "m1", body: { fecha: "2026-11-30", tipo: "aporte", monto: 500000 },
     });
-    expect(movementUpdateRequest(movement({ monto: "" }), TODAY, "m1")).toBeNull();
-    expect(movementUpdateRequest(movement({ fecha: "2026-12-02" }), TODAY, "m1")).toBeNull();
+    expect(movementUpdateRequest(movement({ monto: "" }), TODAY, "m1", [BONOS], null)).toBeNull();
+    expect(movementUpdateRequest(movement({ fecha: "2026-12-02" }), TODAY, "m1", [BONOS], null)).toBeNull();
   });
 });
 
 describe("movementFormAfterDeletion", () => {
   it("si se borra el que se corrige vuelve a uno nuevo", () => {
-    const form = { draft: movementCorrectionDraft("a-bonos", APORTE), corrigiendo: APORTE };
+    const form = { draft: movementCorrectionDraft("a-bonos", APORTE, [BONOS]), corrigiendo: APORTE };
     expect(movementFormAfterDeletion(form, [CON_RETIRO], TODAY, APORTE)).toEqual({
-      draft: { assetId: "a-bonos", tipo: "aporte", fecha: TODAY, monto: "", valor: "" }, corrigiendo: null,
+      draft: { assetId: "a-bonos", tipo: "aporte", fecha: TODAY, monto: "", valor: "", cantidad: "", cantidadEditada: false }, corrigiendo: null,
     });
   });
 
   it("si se borra otro no cambia nada", () => {
-    const form = { draft: movementCorrectionDraft("a-bonos", APORTE), corrigiendo: APORTE };
+    const form = { draft: movementCorrectionDraft("a-bonos", APORTE, [BONOS]), corrigiendo: APORTE };
     expect(movementFormAfterDeletion(form, [CON_RETIRO], TODAY, RETIRO)).toBe(form);
+  });
+});
+
+describe("movimientos con instrumento", () => {
+  const GGAL: ManualAssetDTO = {
+    id: "a-ggal", nombre: "GGAL", tipo: "inversion", moneda: "ARS", clase: "acciones", valuaciones: [],
+    movimientos: [{ id: "m1", fecha: "2026-06-10", tipo: "aporte", monto: 500_000, cantidad: 5 }],
+    instrumento: { ticker: "GGAL", fuente: "acciones", cantidadInicial: 0, desde: "2026-01-01", ultimoPrecio: null, pendiente: false },
+  };
+  const aporte = movement({ assetId: "a-ggal" });
+
+  it("cambiar la fecha de un aporte vuelve a la cantidad propuesta", () => {
+    const editada = editMovementQuantity(aporte, "7");
+    expect(editada).toMatchObject({ cantidad: "7", cantidadEditada: true });
+    expect(movementDraftWithQuantityReset(editada, { fecha: "2026-11-01" })).toMatchObject({
+      fecha: "2026-11-01", cantidadEditada: false,
+    });
+  });
+
+  it("un aporte con instrumento manda cantidad y no valor", () => {
+    expect(movementRequest(aporte, TODAY, [GGAL], 5)?.body).toEqual({
+      fecha: "2026-11-30", tipo: "aporte", monto: 500000, cantidad: 5,
+    });
+    expect(movementRequest({ ...aporte, valor: "1.000" }, TODAY, [GGAL], 5)?.body).not.toHaveProperty("valor");
+    expect(movementRequest(editMovementQuantity(aporte, "7"), TODAY, [GGAL], 5)?.body).toMatchObject({ cantidad: 7 });
+    expect(movementRequest(aporte, TODAY, [GGAL], null)).toBeNull();
+  });
+
+  it("la corrección con instrumento manda cantidad y no valor", () => {
+    expect(movementUpdateRequest({ ...aporte, valor: "1.000" }, TODAY, "m1", [GGAL], 5)).toEqual({
+      id: "a-ggal", movementId: "m1", body: { fecha: "2026-11-30", tipo: "aporte", monto: 500000, cantidad: 5 },
+    });
+    expect(movementUpdateRequest(aporte, TODAY, "m1", [GGAL], null)).toBeNull();
+  });
+
+  it("corregir un movimiento con cantidad la copia formateada y editada", () => {
+    expect(movementCorrectionDraft("a-ggal", GGAL.movimientos[0], [GGAL])).toMatchObject({ cantidad: "5", cantidadEditada: true });
+  });
+
+  it("la fila de un movimiento con cantidad la muestra", () => {
+    expect(shown(movementRows([GGAL], "a-ggal")[0].label)).toMatch(/· 5 GGAL$/);
+  });
+
+  it("movementPriceQuery pide el precio del instrumento en la moneda del activo", () => {
+    expect(movementPriceQuery(aporte, [GGAL], TODAY)).toEqual({ fuente: "acciones", ticker: "GGAL", fecha: "2026-11-30", moneda: "ARS" });
+    expect(movementPriceQuery(movement({ assetId: "a-bonos" }), [BONOS], TODAY)).toBeNull();
+    expect(movementPriceQuery({ ...aporte, fecha: "2026-12-02" }, [GGAL], TODAY)).toBeNull();
+  });
+
+  it("valueOptions saca las inversiones con instrumento", () => {
+    expect(valueOptions([BONOS, GGAL]).map(({ id }) => id)).toEqual(["a-bonos"]);
   });
 });

@@ -32,10 +32,10 @@ export const useInvestmentMovementForm = (
   const [form, setForm] = useState<MovementForm>(() => ({ draft: movementDraftFrom(assets, today, assetId), corrigiendo: null }));
   const { draft, corrigiendo } = form;
   const options = useMemo(() => investmentOptions(assets), [assets]);
-  const request = useMemo(() => movementRequest(draft, today), [draft, today]);
+  const request = useMemo(() => movementRequest(draft, today, assets, null), [draft, today, assets]);
   const updateRequest = useMemo(
-    () => (corrigiendo ? movementUpdateRequest(draft, today, corrigiendo.id) : null),
-    [draft, today, corrigiendo],
+    () => (corrigiendo ? movementUpdateRequest(draft, today, corrigiendo.id, assets, null) : null),
+    [draft, today, corrigiendo, assets],
   );
   const movimientos = useMemo(() => movementRows(assets, draft.assetId), [assets, draft.assetId]);
 
@@ -47,7 +47,7 @@ export const useInvestmentMovementForm = (
     : { ...current, draft: { ...current.draft, assetId: id } }));
   const startCorrection = (movementId: string) => {
     const movimiento = movimientos.find(({ id }) => id === movementId);
-    if (movimiento) setForm({ draft: movementCorrectionDraft(draft.assetId, movimiento), corrigiendo: movimiento });
+    if (movimiento) setForm({ draft: movementCorrectionDraft(draft.assetId, movimiento, assets), corrigiendo: movimiento });
   };
   const cancelCorrection = () => setForm({ draft: movementDraftFrom(assets, today, draft.assetId), corrigiendo: null });
   const forgetMovement = (borrado: InvestmentMovementDTO) =>
