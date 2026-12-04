@@ -246,6 +246,11 @@ export const rateRefreshCountSchema = z.object({
   skipped: z.number(),
 });
 
+export const instrumentRefreshCountSchema = z.object({
+  updated: z.number(),
+  failed: z.number(),
+});
+
 export const macroRefreshDtoSchema = z.object({
   series: z.object({
     usdOficial: z.number(),
@@ -260,6 +265,7 @@ export const macroRefreshDtoSchema = z.object({
     auto: rateRefreshCountSchema,
     sueldos: rateRefreshCountSchema,
   }),
+  inversiones: instrumentRefreshCountSchema,
 });
 
 export const couponImportResultSchema = z.object({
@@ -907,6 +913,7 @@ export type MacroMonth = z.infer<typeof macroMonthSchema>;
 export type MacroSpot = z.infer<typeof macroSpotSchema>;
 export type MacroSeriesDTO = z.infer<typeof macroSeriesDtoSchema>;
 export type RateRefreshCount = z.infer<typeof rateRefreshCountSchema>;
+export type InstrumentRefreshCount = z.infer<typeof instrumentRefreshCountSchema>;
 export type MacroRefreshDTO = z.infer<typeof macroRefreshDtoSchema>;
 export type PayslipConceptoDTO = z.infer<typeof payslipConceptoSchema>;
 export type PayslipDTO = z.infer<typeof payslipDtoSchema>;

@@ -10,6 +10,7 @@ const summary = {
     auto: { updated: 8, skipped: 0 },
     sueldos: { updated: 6, skipped: 0 },
   },
+  inversiones: { updated: 0, failed: 0 },
 };
 
 const calls: { url: string; method?: string }[] = [];

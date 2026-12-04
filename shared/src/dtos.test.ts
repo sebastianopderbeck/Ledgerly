@@ -125,6 +125,7 @@ describe("macroRefreshDtoSchema", () => {
         auto: { updated: 8, skipped: 0 },
         sueldos: { updated: 6, skipped: 0 },
       },
+      inversiones: { updated: 2, failed: 1 },
     };
     expect(macroRefreshDtoSchema.parse(dto)).toEqual(dto);
   });

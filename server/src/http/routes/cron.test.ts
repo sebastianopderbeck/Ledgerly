@@ -10,9 +10,11 @@ vi.mock("../../mail/mailSources.js", async (importOriginal) => ({
 }));
 vi.mock("../../mail/syncMail.js", () => ({ runMailSync: vi.fn() }));
 vi.mock("../../import/backfillMacro.js", () => ({ backfillMacro: vi.fn() }));
+vi.mock("../../import/refreshInstruments.js", () => ({ refreshInstrumentAssets: vi.fn() }));
 import { readMailSourceSetup } from "../../mail/mailSources.js";
 import { runMailSync } from "../../mail/syncMail.js";
 import { backfillMacro, type MacroBackfillResult } from "../../import/backfillMacro.js";
+import { refreshInstrumentAssets } from "../../import/refreshInstruments.js";
 import { withDb } from "../../testing/withDb.js";
 import { withLocalServers } from "../../testing/localServer.js";
 import { UserModel } from "../../db/models.js";
@@ -49,9 +51,13 @@ const BEARER = `Bearer ${SECRET}`;
 
 const MACRO: MacroBackfillResult = { usd_oficial: 3, usd_mep: 3, uva: 3, tasa30: 2, rem_12m: 1, inflacion: 12 };
 
+const INVERSIONES = { updated: 1, failed: 0 };
+
 beforeEach(() => {
   vi.mocked(backfillMacro).mockReset();
   vi.mocked(backfillMacro).mockResolvedValue(MACRO);
+  vi.mocked(refreshInstrumentAssets).mockReset();
+  vi.mocked(refreshInstrumentAssets).mockResolvedValue(INVERSIONES);
   vi.mocked(readMailSourceSetup).mockReset();
   vi.mocked(runMailSync).mockReset();
   vi.mocked(readMailSourceSetup).mockResolvedValue({ source: "icloud", missing: [], scope: "INBOX", schedule: null, openClient });
@@ -133,11 +139,12 @@ describe("GET /api/cron/macro", () => {
   it("corre todos los días, aun fuera de la agenda de mails, y devuelve lo que trajo", async () => {
     const res = await get("macro", OUTSIDE, ENV, BEARER);
     expect(res.status).toBe(200);
-    expect(res.body).toEqual(MACRO);
+    expect(res.body).toEqual({ ...MACRO, inversiones: INVERSIONES });
     expect(backfillMacro).toHaveBeenCalledOnce();
+    expect(refreshInstrumentAssets).toHaveBeenCalledWith({}, { hoy: "2026-10-25", live: false });
   });
 
   it("no necesita usuario owner: las series macro son de todos", async () => {
-    expect((await get("macro", OUTSIDE, { CRON_SECRET: SECRET }, BEARER)).body).toEqual(MACRO);
+    expect((await get("macro", OUTSIDE, { CRON_SECRET: SECRET }, BEARER)).body).toEqual({ ...MACRO, inversiones: INVERSIONES });
   });
 });

@@ -1,6 +1,6 @@
 import type { HydratedDocument, Types } from "mongoose";
 import { isInstrumentAsset } from "@ledgerly/shared";
-import type { InstrumentAsset, InstrumentSource } from "@ledgerly/shared";
+import type { InstrumentAsset, InstrumentRefreshCount, InstrumentSource } from "@ledgerly/shared";
 import { ManualAssetModel, MacroSeriesModel } from "../db/models.js";
 import type { ManualAssetDoc } from "../db/models.js";
 import { toManualAssetDTO } from "../http/mappers.js";
@@ -88,7 +88,7 @@ export async function regenerateInstrumentAsset(
 export async function refreshInstrumentAssets(
   filter: { userId?: Types.ObjectId },
   options: RegenerationOptions,
-): Promise<{ updated: number; failed: number }> {
+): Promise<InstrumentRefreshCount> {
   const context = await createRegenerationContext(options);
   const docs = await ManualAssetModel.find({ userId: filter.userId ?? { $exists: true }, instrumento: { $ne: null } });
   let updated = 0;

@@ -9,6 +9,7 @@ const dto = (overrides: Partial<MacroRefreshDTO> = {}): MacroRefreshDTO => ({
     auto: { updated: 8, skipped: 0 },
     sueldos: { updated: 6, skipped: 0 },
   },
+  inversiones: { updated: 0, failed: 0 },
   ...overrides,
 });
 
@@ -31,6 +32,20 @@ describe("refreshSummaryMessage", () => {
       },
     }));
     expect(message).toBe("Datos actualizados · 955 puntos de series · 26 tipos de cambio · 3 sin cotización");
+  });
+
+  it("suma las inversiones con y sin precio", () => {
+    const message = refreshSummaryMessage(dto({ inversiones: { updated: 2, failed: 1 } }));
+    expect(message).toContain("2 inversiones con precio");
+    expect(message).toContain("1 inversión sin precio");
+  });
+
+  it("no menciona inversiones si no hubo ninguna", () => {
+    expect(refreshSummaryMessage(dto())).not.toContain("inversi");
+  });
+
+  it("singulariza una inversión con precio", () => {
+    expect(refreshSummaryMessage(dto({ inversiones: { updated: 1, failed: 0 } }))).toContain("1 inversión con precio");
   });
 
   it("no pluraliza de más cuando hay un solo punto o documento", () => {
