@@ -5,18 +5,19 @@ import {
 } from "@mui/material";
 import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
 import {
-  INVESTMENT_CLASS_LABELS, investmentClassSchema, isInstrumentAsset, type Currency, type InstrumentOptionDTO,
-  type ManualAssetDTO, type ManualAssetType,
+  INVESTMENT_CLASS_LABELS, investmentClassSchema, isInstrumentAsset, type Currency, type ManualAssetDTO, type ManualAssetType,
 } from "@ledgerly/shared";
 import { formatMoney } from "../format.js";
-import { quoteHint, unitLabel } from "../instruments.js";
+import { INSTRUMENT_LOCKED_NOTE, instrumentOf, quoteHint, unitLabel } from "../instruments.js";
 import { movementRows } from "../investmentForms.js";
 import {
   ASSET_NAME_MAX_LENGTH, ASSET_ORIGIN_LABELS, ASSET_ORIGINS, ASSET_TYPE_LABELS, ASSET_TYPES, isAssetOrigin, isAssetType,
   isCurrency, valuationsNewestFirst, type AssetRequest,
 } from "../netWorth.js";
 import { useIsMobile } from "../useIsMobile.js";
+import { LIST_SECTION_SX } from "./listSection.js";
 import { InstrumentField } from "./InstrumentField.js";
+import { MovementList } from "./MovementList.js";
 import { QuantityField } from "./QuantityField.js";
 import { ResponsiveSheet } from "./ResponsiveSheet.js";
 import { iconTapTargetSx, tapTargetSx } from "./tapTarget.js";
@@ -45,11 +46,6 @@ interface ValuationHistoryProps {
   onDeleteValuation: (fecha: string) => void;
 }
 
-interface MovementHistoryProps {
-  asset: ManualAssetDTO;
-  onDeleteMovement: (movementId: string) => void;
-}
-
 const VALUE_LABELS: Record<Currency, string> = { ARS: "Valor en pesos", USD: "Valor en dólares" };
 
 const DATE_HELPER = "Si cambiás el valor se guarda una valuación con esta fecha; con la fecha de una existente, la corrige.";
@@ -67,52 +63,25 @@ const originButtons = ASSET_ORIGINS.map((origen) => (
 const FORM_SX = { display: "grid", gap: 2.5, pt: 1 };
 const PAIR_SX = { display: "grid", gap: 2, gridTemplateColumns: { xs: "1fr", sm: "1fr 1fr" } };
 const SINGLE_SX = { display: "grid" };
-const LIST_SECTION_SX = { display: "grid", gap: 1 };
-const DETAIL_TEXT_PROPS = { variant: "caption", color: "text.secondary" } as const;
-
-const MovementHistory = ({ asset, onDeleteMovement }: MovementHistoryProps) => {
-  const rows = movementRows([asset], asset.id).map(({ id, label, detalle, deleteLabel }) => (
-    <ListItem
-      key={id}
-      disableGutters
-      secondaryAction={(
-        <IconButton edge="end" aria-label={deleteLabel} onClick={() => onDeleteMovement(id)} sx={iconTapTargetSx}>
-          <DeleteOutlineIcon />
-        </IconButton>
-      )}
-    >
-      <ListItemText primary={label} secondary={detalle} slotProps={{ secondary: DETAIL_TEXT_PROPS }} />
-    </ListItem>
-  ));
-
-  return (
-    <Box sx={LIST_SECTION_SX}>
-      <Divider />
-      <Typography variant="subtitle2">Aportes y retiros</Typography>
-      <List dense disablePadding aria-label="aportes y retiros">{rows}</List>
-    </Box>
-  );
-};
 
 const ValuationHistory = ({ asset, deletable, onDeleteValuation }: ValuationHistoryProps) => {
-  const rows = valuationsNewestFirst(asset).map(({ fecha, monto }) => (
-    <ListItem
-      key={fecha}
-      disableGutters
-      secondaryAction={deletable && (
-        <IconButton
-          edge="end"
-          aria-label={`borrar valuación del ${fecha}`}
-          onClick={() => onDeleteValuation(fecha)}
-          sx={iconTapTargetSx}
-        >
-          <DeleteOutlineIcon />
-        </IconButton>
-      )}
-    >
-      <ListItemText primary={`${fecha} · ${formatMoney(monto, asset.moneda)}`} />
-    </ListItem>
-  ));
+  const rows = valuationsNewestFirst(asset).map(({ fecha, monto }) => {
+    const deleteButton = deletable && (
+      <IconButton
+        edge="end"
+        aria-label={`borrar valuación del ${fecha}`}
+        onClick={() => onDeleteValuation(fecha)}
+        sx={iconTapTargetSx}
+      >
+        <DeleteOutlineIcon />
+      </IconButton>
+    );
+    return (
+      <ListItem key={fecha} disableGutters secondaryAction={deleteButton}>
+        <ListItemText primary={`${fecha} · ${formatMoney(monto, asset.moneda)}`} />
+      </ListItem>
+    );
+  });
 
   return (
     <Box sx={LIST_SECTION_SX}>
@@ -154,11 +123,11 @@ const ManualAssetForm = ({
   const changeOrigen = (_event: MouseEvent<HTMLElement>, value: unknown) => {
     if (isAssetOrigin(value)) setOrigen(value);
   };
-  const changeInstrumento = (value: InstrumentOptionDTO | null) => setInstrumento(value);
   const changeCantidadInicial = (event: ChangeEvent<HTMLInputElement>) => setCantidadInicial(event.target.value);
   const save = () => {
     if (request) onSave(request);
   };
+  const saveDisabled = !request || saving;
 
   const currencyHint = editing && (
     <Typography variant="caption" color="text.secondary">La moneda no se puede cambiar</Typography>
@@ -171,27 +140,35 @@ const ManualAssetForm = ({
     <ValuationHistory asset={asset} deletable={trackedAsset === null} onDeleteValuation={onDeleteValuation} />
   );
   const movements = asset && asset.movimientos.length > 0 && (
-    <MovementHistory asset={asset} onDeleteMovement={onDeleteMovement} />
+    <MovementList rows={movementRows([asset], asset.id)} onDelete={onDeleteMovement} />
+  );
+  const lockedByInstrument = trackedAsset !== null;
+  const lockedNote = lockedByInstrument && (
+    <Typography variant="caption" color="text.secondary">{INSTRUMENT_LOCKED_NOTE}</Typography>
   );
   const classField = isInvestment && (
-    <TextField select label="Clase" value={draft.clase ?? ""} onChange={changeClase} fullWidth>
+    <TextField select label="Clase" value={draft.clase ?? ""} onChange={changeClase} disabled={lockedByInstrument} fullWidth>
       {classOptions}
     </TextField>
   );
-  const instrumentField = isInvestment && (trackedAsset !== null || (!editing && draft.clase !== null)) && (
+  const showsInstrumentField = isInvestment && (lockedByInstrument || (!editing && draft.clase !== null));
+  const instrumentChoices = trackedAsset === null ? instrumentOptions : [];
+  const instrumentValue = trackedAsset === null ? draft.instrumento : instrumentOf(trackedAsset);
+  const instrumentField = showsInstrumentField && (
     <InstrumentField
-      options={trackedAsset ? [] : instrumentOptions}
-      value={trackedAsset ? { ticker: trackedAsset.instrumento.ticker, fuente: trackedAsset.instrumento.fuente } : draft.instrumento}
+      options={instrumentChoices}
+      value={instrumentValue}
       loading={optionsLoading}
-      disabled={trackedAsset !== null}
-      onChange={changeInstrumento}
+      disabled={lockedByInstrument}
+      onChange={setInstrumento}
     />
   );
+  const quantityHint = quote === undefined ? "" : quoteHint(quote, draft.moneda);
   const quantityField = !editing && draft.instrumento !== null && (
     <QuantityField
       value={quantityText}
       unit={unitLabel(draft.instrumento.fuente, draft.instrumento.ticker)}
-      hint={quote ? quoteHint(quote, draft.moneda) : ""}
+      hint={quantityHint}
       error={quoteError}
       onChange={setCantidad}
     />
@@ -254,11 +231,12 @@ const ManualAssetForm = ({
         slotProps={{ htmlInput: { maxLength: ASSET_NAME_MAX_LENGTH } }}
       />
       <Box sx={typeRowSx}>
-        <TextField select label="Tipo" value={draft.tipo} onChange={changeTipo} fullWidth>
+        <TextField select label="Tipo" value={draft.tipo} onChange={changeTipo} disabled={lockedByInstrument} fullWidth>
           {typeOptions}
         </TextField>
         {classField}
       </Box>
+      {lockedNote}
       {instrumentField}
       <Box>
         <ToggleButtonGroup
@@ -280,7 +258,7 @@ const ManualAssetForm = ({
       {errorAlert}
       <Box sx={{ display: "flex", gap: 1 }}>
         {deleteButton}
-        <Button fullWidth variant="contained" disabled={!request || saving} onClick={save} sx={tapTargetSx}>
+        <Button fullWidth variant="contained" disabled={saveDisabled} onClick={save} sx={tapTargetSx}>
           Guardar
         </Button>
       </Box>

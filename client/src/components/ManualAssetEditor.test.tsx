@@ -311,6 +311,20 @@ describe("ManualAssetEditor con instrumento", () => {
     expect(within(sheet).getByRole("button", { name: "Guardar" })).toBeEnabled();
   });
 
+  it("editar una inversión con instrumento bloquea tipo y clase y lo avisa", () => {
+    stubFetch(priceOk);
+    const { sheet } = setup({ asset: instrumentAsset });
+    expect(within(sheet).getByRole("combobox", { name: "Tipo" })).toHaveAttribute("aria-disabled", "true");
+    expect(within(sheet).getByRole("combobox", { name: "Clase" })).toHaveAttribute("aria-disabled", "true");
+    expect(within(sheet).getByText("Con instrumento, el tipo y la clase no se pueden cambiar")).toBeInTheDocument();
+  });
+
+  it("un activo manual no muestra el aviso de tipo y clase", () => {
+    stubFetch(priceOk);
+    const { sheet } = setup({ asset: ahorros });
+    expect(within(sheet).queryByText("Con instrumento, el tipo y la clase no se pueden cambiar")).not.toBeInTheDocument();
+  });
+
   it("editar una inversión con instrumento no muestra monto ni borrar valores", () => {
     stubFetch(priceOk);
     const { sheet } = setup({ asset: instrumentAsset });
