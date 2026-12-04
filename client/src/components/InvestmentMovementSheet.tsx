@@ -9,8 +9,10 @@ import {
   AMOUNT_LABELS, MOVEMENT_TYPE_LABELS, MOVEMENT_TYPES, VALUE_AFTER_LABEL, deleteMovementMessage, isMovementType,
   movementCorrectionTitle, type MovementRow,
 } from "../investmentForms.js";
+import { unitLabel } from "../instruments.js";
 import { ConfirmDialog } from "./ConfirmDialog.js";
 import { InvestmentAssetSelect } from "./InvestmentAssetSelect.js";
+import { QuantityField } from "./QuantityField.js";
 import { ResponsiveSheet } from "./ResponsiveSheet.js";
 import { iconTapTargetSx, tapTargetSx } from "./tapTarget.js";
 import { useInvestmentMovementSheet } from "./useInvestmentMovementSheet.js";
@@ -21,6 +23,7 @@ interface InvestmentMovementSheetProps {
   assetId?: string;
   today: string;
   onClose: () => void;
+  onSaved: (asset: ManualAssetDTO) => void;
 }
 
 interface MovementFormProps {
@@ -28,6 +31,7 @@ interface MovementFormProps {
   assetId?: string;
   today: string;
   onDone: () => void;
+  onSaved: (asset: ManualAssetDTO) => void;
 }
 
 interface MovementListProps {
@@ -73,11 +77,16 @@ const MovementList = ({ rows, deleting, onCorrect, onDelete }: MovementListProps
   );
 };
 
-const MovementForm = ({ assets, assetId, today, onDone }: MovementFormProps) => {
+const MovementForm = ({ assets, assetId, today, onDone, onSaved }: MovementFormProps) => {
+  const finish = (saved: ManualAssetDTO) => {
+    onSaved(saved);
+    onDone();
+  };
   const {
-    draft, options, currency, movimientos, corrigiendo, pending, canSave, saving, deleting, error, setTipo, setFecha,
-    setMonto, setValor, selectAsset, correct, cancelCorrection, save, askDelete, cancelDelete, confirmDelete,
-  } = useInvestmentMovementSheet(assets, today, assetId, onDone);
+    draft, options, currency, movimientos, corrigiendo, instrumentAsset, quantityText, quantityHint, quoteError, pending,
+    canSave, saving, deleting, error, setTipo, setFecha, setMonto, setValor, setCantidad, selectAsset, correct,
+    cancelCorrection, save, askDelete, cancelDelete, confirmDelete,
+  } = useInvestmentMovementSheet(assets, today, assetId, finish);
   const montoRef = useRef<HTMLInputElement>(null);
 
   const changeTipo = (_event: MouseEvent<HTMLElement>, value: unknown) => {
@@ -94,7 +103,16 @@ const MovementForm = ({ assets, assetId, today, onDone }: MovementFormProps) => 
   const correctionHeading = corrigiendo && (
     <Typography variant="subtitle2">{movementCorrectionTitle(corrigiendo)}</Typography>
   );
-  const valueAfterField = !corrigiendo && (
+  const quantityField = instrumentAsset && (
+    <QuantityField
+      value={quantityText}
+      unit={unitLabel(instrumentAsset.instrumento.fuente, instrumentAsset.instrumento.ticker)}
+      hint={quantityHint}
+      error={quoteError}
+      onChange={setCantidad}
+    />
+  );
+  const valueAfterField = !corrigiendo && instrumentAsset === null && (
     <TextField
       label={VALUE_AFTER_LABEL}
       value={draft.valor}
@@ -136,6 +154,7 @@ const MovementForm = ({ assets, assetId, today, onDone }: MovementFormProps) => 
         fullWidth
         slotProps={{ htmlInput: { inputMode: "decimal" } }}
       />
+      {quantityField}
       {valueAfterField}
       {errorAlert}
       <Box sx={{ display: "flex", gap: 1 }}>
@@ -157,8 +176,17 @@ const MovementForm = ({ assets, assetId, today, onDone }: MovementFormProps) => 
   );
 };
 
-export const InvestmentMovementSheet = ({ open, assets, assetId, today, onClose }: InvestmentMovementSheetProps) => (
+export const InvestmentMovementSheet = ({
+  open, assets, assetId, today, onClose, onSaved,
+}: InvestmentMovementSheetProps) => (
   <ResponsiveSheet open={open} onClose={onClose} title="Anotar aporte">
-    <MovementForm key={assetId ?? "libre"} assets={assets} assetId={assetId} today={today} onDone={onClose} />
+    <MovementForm
+      key={assetId ?? "libre"}
+      assets={assets}
+      assetId={assetId}
+      today={today}
+      onDone={onClose}
+      onSaved={onSaved}
+    />
   </ResponsiveSheet>
 );

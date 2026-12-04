@@ -12,15 +12,18 @@ import { InvestmentKpiCards } from "../components/InvestmentKpiCards.js";
 import { InvestmentMovementSheet } from "../components/InvestmentMovementSheet.js";
 import { InvestmentValueSheet } from "../components/InvestmentValueSheet.js";
 import { ManualAssetEditor } from "../components/ManualAssetEditor.js";
+import { PendingPriceSnackbar } from "../components/PendingPriceSnackbar.js";
 import { MotionBox } from "../components/motion/motion.js";
 import { staggerContainer } from "../components/motion/variants.js";
 import { tapTargetSx } from "../components/tapTarget.js";
 import { useManualAssetEditor } from "../components/useManualAssetEditor.js";
 import { formatMoney } from "../format.js";
+import { AUTOMATIC_VALUE_HINT } from "../instruments.js";
 import { useInvestmentsPage, type InvestmentsPageState } from "./useInvestmentsPage.js";
 
 interface InvestmentsHeaderProps {
   canRecord: boolean;
+  canRecordValue: boolean;
   onAddMovement: () => void;
   onAddValue: () => void;
   onAddInvestment: () => void;
@@ -44,19 +47,28 @@ const gridSx: SxProps<Theme> = { display: "grid", gridTemplateColumns: { xs: "1f
 const deleteMessage = (asset: ManualAssetDTO | null): string =>
   (asset ? `¿Borrar «${asset.nombre}» con sus valores, aportes y retiros? Esta acción no se puede deshacer.` : "");
 
-const InvestmentsHeader = ({ canRecord, onAddMovement, onAddValue, onAddInvestment }: InvestmentsHeaderProps) => (
-  <Stack direction={{ xs: "column", md: "row" }} sx={headerSx}>
-    <Typography variant="body2" color="text.secondary">{INTRO}</Typography>
-    <Stack direction={{ xs: "column", sm: "row" }} sx={actionsSx}>
-      <Button variant="contained" disabled={!canRecord} onClick={onAddMovement} sx={tapTargetSx}>Anotar aporte</Button>
-      <Button variant="outlined" disabled={!canRecord} onClick={onAddValue} sx={tapTargetSx}>Anotar valor</Button>
-      <Button variant="outlined" startIcon={<AddIcon />} onClick={onAddInvestment} sx={tapTargetSx}>Agregar inversión</Button>
+const InvestmentsHeader = ({
+  canRecord, canRecordValue, onAddMovement, onAddValue, onAddInvestment,
+}: InvestmentsHeaderProps) => {
+  const automaticValueHint = canRecord && !canRecordValue && (
+    <Typography variant="caption" color="text.secondary">{AUTOMATIC_VALUE_HINT}</Typography>
+  );
+
+  return (
+    <Stack direction={{ xs: "column", md: "row" }} sx={headerSx}>
+      <Typography variant="body2" color="text.secondary">{INTRO}</Typography>
+      <Stack direction={{ xs: "column", sm: "row" }} sx={actionsSx}>
+        <Button variant="contained" disabled={!canRecord} onClick={onAddMovement} sx={tapTargetSx}>Anotar aporte</Button>
+        <Button variant="outlined" disabled={!canRecordValue} onClick={onAddValue} sx={tapTargetSx}>Anotar valor</Button>
+        <Button variant="outlined" startIcon={<AddIcon />} onClick={onAddInvestment} sx={tapTargetSx}>Agregar inversión</Button>
+      </Stack>
+      {automaticValueHint}
     </Stack>
-  </Stack>
-);
+  );
+};
 
 const InvestmentsContent = ({ page, onEditAsset }: InvestmentsContentProps) => {
-  const { data, isLoading, error, assets, currency, funding, steps, inflacion, yearOptions, openValue } = page;
+  const { data, isLoading, error, assets, currency, today, funding, steps, inflacion, yearOptions, openValue } = page;
 
   const filters = <FiltersBar fields={FIELDS} yearOptions={yearOptions} />;
 
@@ -98,6 +110,7 @@ const InvestmentsContent = ({ page, onEditAsset }: InvestmentsContentProps) => {
         assets={assets}
         currency={currency}
         desde={data.desde}
+        today={today}
         onEditAsset={onEditAsset}
         onAddValue={openValue}
       />
@@ -108,17 +121,21 @@ const InvestmentsContent = ({ page, onEditAsset }: InvestmentsContentProps) => {
 
 export const InvestmentsPage = () => {
   const page = useInvestmentsPage();
-  const { assets, today, yearStart, movementOpen, valueTarget, openMovement, closeMovement, openValue, closeValue } = page;
+  const {
+    assets, today, yearStart, movementOpen, valueTarget, canRecordValue, priceNotice, openMovement, closeMovement,
+    openValue, closeValue,
+  } = page;
   const {
     open, asset, presetTipo, error, saving, pendingDelete,
     openNewInvestment, openEdit, close, save, askDelete, cancelDelete, confirmDelete, deleteValuation, deleteMovement,
-  } = useManualAssetEditor(assets);
+  } = useManualAssetEditor(assets, priceNotice.notify);
   const addValue = () => openValue();
 
   return (
     <>
       <InvestmentsHeader
         canRecord={assets.length > 0}
+        canRecordValue={canRecordValue}
         onAddMovement={openMovement}
         onAddValue={addValue}
         onAddInvestment={openNewInvestment}
@@ -126,7 +143,13 @@ export const InvestmentsPage = () => {
       <Box>
         <InvestmentsContent page={page} onEditAsset={openEdit} />
       </Box>
-      <InvestmentMovementSheet open={movementOpen} assets={assets} today={today} onClose={closeMovement} />
+      <InvestmentMovementSheet
+        open={movementOpen}
+        assets={assets}
+        today={today}
+        onClose={closeMovement}
+        onSaved={priceNotice.notify}
+      />
       <InvestmentValueSheet open={valueTarget.open} assets={assets} assetId={valueTarget.assetId} today={today} onClose={closeValue} />
       <ManualAssetEditor
         open={open}
@@ -142,6 +165,7 @@ export const InvestmentsPage = () => {
         onDeleteValuation={deleteValuation}
         onDeleteMovement={deleteMovement}
       />
+      <PendingPriceSnackbar open={priceNotice.open} onClose={priceNotice.close} />
       <ConfirmDialog
         open={pendingDelete !== null}
         title="Borrar inversión"

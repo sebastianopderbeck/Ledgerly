@@ -1,8 +1,8 @@
 import { describe, it, expect } from "vitest";
-import type { ManualAssetDTO } from "@ledgerly/shared";
+import type { InstrumentAsset, ManualAssetDTO } from "@ledgerly/shared";
 import { BINANCE, BONOS, shown } from "./testing/investmentFixtures.js";
 import {
-  correctionDraft, correctionTitle, deleteMovementMessage, deleteValuationMessage, formAfterDeletion, investmentOptions, editMovementQuantity, movementDraftWithQuantityReset, movementPriceQuery, valueOptions,
+  correctionDraft, correctionTitle, deleteMovementMessage, deleteValuationMessage, formAfterDeletion, investmentOptions, editMovementQuantity, movementDraftWithQuantityReset, movementPriceQuery, valueOptions, instrumentAssetOf, movementQuantityHint,
   movementCorrectionDraft, movementCorrectionTitle, movementDraftFrom, movementFormAfterDeletion, movementRequest, movementRows, movementTypeName,
   movementUpdateRequest, valuationRows, valueDraftFrom, valueRequest, type MovementDraft,
 } from "./investmentForms.js";
@@ -255,5 +255,27 @@ describe("movimientos con instrumento", () => {
 
   it("valueOptions saca las inversiones con instrumento", () => {
     expect(valueOptions([BONOS, GGAL]).map(({ id }) => id)).toEqual(["a-bonos"]);
+  });
+});
+
+describe("instrumentAssetOf y movementQuantityHint", () => {
+  const GGAL: InstrumentAsset = {
+    ...BONOS, id: "a-ggal", nombre: "GGAL", clase: "acciones", movimientos: [],
+    instrumento: { ticker: "GGAL", fuente: "acciones", desde: "2026-06-10", cantidadInicial: 15, ultimoPrecio: null, pendiente: false },
+  };
+  const QUOTE = { fecha: "2026-12-03", precio: 4625, unidad: 1 };
+
+  it("devuelve la inversión solo si sigue un instrumento", () => {
+    expect(instrumentAssetOf([BONOS, GGAL], "a-ggal")).toBe(GGAL);
+    expect(instrumentAssetOf([BONOS, GGAL], "a-bonos")).toBeNull();
+    expect(instrumentAssetOf([BONOS, GGAL], "")).toBeNull();
+  });
+
+  it("un aporte muestra solo el precio y un retiro suma la tenencia", () => {
+    expect(shown(movementQuantityHint(GGAL, "aporte", "2026-12-01", QUOTE))).toContain("cierre del 03/12");
+    expect(movementQuantityHint(GGAL, "aporte", "2026-12-01", QUOTE)).not.toContain("Tenías");
+    expect(shown(movementQuantityHint(GGAL, "retiro", "2026-12-01", QUOTE))).toMatch(/cierre del 03\/12\) · Tenías 15 acciones$/);
+    expect(movementQuantityHint(GGAL, "retiro", "2026-12-01", undefined)).toBe("Tenías 15 acciones");
+    expect(movementQuantityHint(GGAL, "aporte", "2026-12-01", undefined)).toBe("");
   });
 });

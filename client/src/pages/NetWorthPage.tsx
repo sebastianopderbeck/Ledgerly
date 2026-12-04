@@ -10,6 +10,8 @@ import { ManualAssetEditor } from "../components/ManualAssetEditor.js";
 import { NetWorthEvolutionCard } from "../components/NetWorthEvolutionCard.js";
 import { NetWorthItemsCard } from "../components/NetWorthItemsCard.js";
 import { NetWorthKpiCards } from "../components/NetWorthKpiCards.js";
+import { PendingPriceSnackbar } from "../components/PendingPriceSnackbar.js";
+import { usePendingPriceNotice } from "../components/usePendingPriceNotice.js";
 import { useManualAssetEditor } from "../components/useManualAssetEditor.js";
 import { MotionBox } from "../components/motion/motion.js";
 import { staggerContainer } from "../components/motion/variants.js";
@@ -117,10 +119,11 @@ export const NetWorthPage = () => {
   const { yearSelection } = useGlobalFilters();
   const assets = data?.activosManuales ?? NO_ASSETS;
   const today = todayIso();
+  const priceNotice = usePendingPriceNotice();
   const {
     open, asset, error: editorError, saving, pendingDelete,
     openNew, openEdit, close, save, askDelete, cancelDelete, confirmDelete, deleteValuation, deleteMovement,
-  } = useManualAssetEditor(assets);
+  } = useManualAssetEditor(assets, priceNotice.notify);
 
   return (
     <>
@@ -139,6 +142,7 @@ export const NetWorthPage = () => {
         onDeleteValuation={deleteValuation}
         onDeleteMovement={deleteMovement}
       />
+      <PendingPriceSnackbar open={priceNotice.open} onClose={priceNotice.close} />
       <ConfirmDialog
         open={pendingDelete !== null}
         title="Borrar activo"

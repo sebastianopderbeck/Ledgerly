@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import type { AssetValuationDTO, Currency, ManualAssetDTO } from "@ledgerly/shared";
 import {
-  correctionDraft, currencyOf, formAfterDeletion, investmentOptions, valuationRows, valueDraftFrom, valueRequest,
+  correctionDraft, currencyOf, formAfterDeletion, valuationRows, valueDraftFrom, valueOptions, valueRequest,
   type InvestmentOption, type ValuationRow, type ValueDraft, type ValueForm, type ValueRequest,
 } from "../investmentForms.js";
 
@@ -23,7 +23,7 @@ export interface InvestmentValueFormState {
 export const useInvestmentValueForm = (assets: ManualAssetDTO[], today: string, assetId?: string): InvestmentValueFormState => {
   const [form, setForm] = useState<ValueForm>(() => ({ draft: valueDraftFrom(assets, today, assetId), corrigiendo: null }));
   const { draft, corrigiendo } = form;
-  const options = useMemo(() => investmentOptions(assets), [assets]);
+  const options = useMemo(() => valueOptions(assets), [assets]);
   const request = useMemo(() => valueRequest(draft, today), [draft, today]);
   const valuaciones = useMemo(() => valuationRows(assets, draft.assetId), [assets, draft.assetId]);
 

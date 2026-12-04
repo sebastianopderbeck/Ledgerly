@@ -1,4 +1,4 @@
-import type { Currency, InvestmentMovementDTO, InvestmentMovementType, ManualAssetDTO } from "@ledgerly/shared";
+import type { Currency, InstrumentAsset, InvestmentMovementDTO, InvestmentMovementType, ManualAssetDTO } from "@ledgerly/shared";
 import { useAddInvestmentMovement, useUpdateInvestmentMovement } from "../api/hooks.js";
 import type { InvestmentOption, MovementDraft, MovementRow } from "../investmentForms.js";
 import { useInvestmentMovementForm } from "./useInvestmentMovementForm.js";
@@ -10,6 +10,10 @@ export interface InvestmentMovementSheetState {
   currency: Currency;
   movimientos: MovementRow[];
   corrigiendo: InvestmentMovementDTO | null;
+  instrumentAsset: InstrumentAsset | null;
+  quantityText: string;
+  quantityHint: string;
+  quoteError: string | null;
   pending: MovementRow | null;
   canSave: boolean;
   saving: boolean;
@@ -19,6 +23,7 @@ export interface InvestmentMovementSheetState {
   setFecha: (fecha: string) => void;
   setMonto: (monto: string) => void;
   setValor: (valor: string) => void;
+  setCantidad: (texto: string) => void;
   selectAsset: (assetId: string) => void;
   correct: (movementId: string) => void;
   cancelCorrection: () => void;
@@ -32,11 +37,11 @@ export const useInvestmentMovementSheet = (
   assets: ManualAssetDTO[],
   today: string,
   assetId: string | undefined,
-  onSaved: () => void,
+  onSaved: (asset: ManualAssetDTO) => void,
 ): InvestmentMovementSheetState => {
   const {
-    draft, options, currency, request, updateRequest, movimientos, corrigiendo, setAssetId, setTipo, setFecha, setMonto,
-    setValor, startCorrection, cancelCorrection, forgetMovement,
+    draft, options, currency, request, updateRequest, movimientos, corrigiendo, instrumentAsset, quantityText, quantityHint,
+    quoteError, setAssetId, setTipo, setFecha, setMonto, setValor, setCantidad, startCorrection, cancelCorrection, forgetMovement,
   } = useInvestmentMovementForm(assets, today, assetId);
   const { mutate: add, reset: resetAdd, isPending: adding, error: addError } = useAddInvestmentMovement();
   const { mutate: update, reset: resetUpdate, isPending: updating, error: updateError } = useUpdateInvestmentMovement();
@@ -59,7 +64,8 @@ export const useInvestmentMovementSheet = (
   };
 
   return {
-    draft, options, currency, movimientos, corrigiendo, pending, deleting,
+    draft, options, currency, movimientos, corrigiendo, instrumentAsset, quantityText, quantityHint, quoteError, pending,
+    deleting,
     canSave: corrigiendo ? updateRequest !== null : request !== null,
     saving: adding || updating,
     error: addError ?? updateError ?? deleteError,
@@ -67,6 +73,7 @@ export const useInvestmentMovementSheet = (
     setFecha,
     setMonto,
     setValor,
+    setCantidad,
     selectAsset: startingFresh(setAssetId),
     correct: startingFresh(startCorrection),
     cancelCorrection: startingFresh(cancelCorrection),

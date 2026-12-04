@@ -1,10 +1,12 @@
 import {
   isInstrumentAsset,
-  type AssetValuationDTO, type Currency, type InvestmentMovementCreateDTO, type InvestmentMovementDTO,
+  type AssetValuationDTO, type Currency, type InstrumentAsset, type InstrumentPriceDTO, type InvestmentMovementCreateDTO, type InvestmentMovementDTO,
   type InvestmentMovementType, type InvestmentMovementUpdateDTO, type ManualAssetDTO, type ManualAssetUpdateDTO,
 } from "@ledgerly/shared";
 import { formatMoney } from "./format.js";
-import { formatQuantity, manualValueAssets, quantityValue, type InstrumentPriceQuery } from "./instruments.js";
+import {
+  formatQuantity, holdingHint, manualValueAssets, quantityValue, quoteHint, type InstrumentPriceQuery,
+} from "./instruments.js";
 import { classLabel } from "./investments.js";
 import { formatMoneyInput, parseMoneyInput } from "./moneyInput.js";
 import { latestValuation, movementsNewestFirst, valuationsNewestFirst } from "./netWorth.js";
@@ -125,6 +127,24 @@ export function movementPriceQuery(draft: MovementDraft, assets: ManualAssetDTO[
   if (!asset || !isInstrumentAsset(asset) || !isValidDate(draft.fecha, today)) return null;
   const { fuente, ticker } = asset.instrumento;
   return { fuente, ticker, fecha: draft.fecha, moneda: asset.moneda };
+}
+
+export function instrumentAssetOf(assets: ManualAssetDTO[], assetId: string): InstrumentAsset | null {
+  const asset = findAsset(assets, assetId);
+  return asset && isInstrumentAsset(asset) ? asset : null;
+}
+
+export function movementQuantityHint(
+  asset: InstrumentAsset,
+  tipo: InvestmentMovementType,
+  fecha: string,
+  quote: InstrumentPriceDTO | undefined,
+): string {
+  const parts = [
+    ...(quote ? [quoteHint(quote, asset.moneda)] : []),
+    ...(tipo === "retiro" ? [holdingHint(asset, fecha)] : []),
+  ];
+  return parts.join(" · ");
 }
 
 export function movementRequest(
