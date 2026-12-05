@@ -2,10 +2,12 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { renderWithProviders } from "../testing/renderWithProviders.js";
+import { pickerInput } from "../testing/pickerField.js";
 import { BINANCE, BONOS, shown } from "../testing/investmentFixtures.js";
 import { InvestmentValueSheet } from "./InvestmentValueSheet.js";
 
 const TODAY = "2026-12-01";
+const TODAY_SHOWN = "01/12/2026";
 
 const respond = (status: number, body: unknown) => {
   vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify(body), {
@@ -81,8 +83,8 @@ describe("InvestmentValueSheet", () => {
     const sheet = screen.getByRole("dialog", { name: "Anotar valor" });
     await userEvent.click(within(sheet).getByRole("button", { name: "corregir valor del 2026-01-01" }));
     expect(within(sheet).getByText("Corregir valor del 2026-01-01")).toBeInTheDocument();
-    expect(within(sheet).getByLabelText("Fecha")).toHaveValue("2026-01-01");
-    expect(within(sheet).getByLabelText("Fecha")).toBeDisabled();
+    expect(pickerInput(sheet, "Fecha")).toHaveValue("01/01/2026");
+    expect(pickerInput(sheet, "Fecha")).toBeDisabled();
     const value = within(sheet).getByRole("textbox", { name: "Valor en pesos" });
     expect(value).toHaveValue("1.000.000");
     await userEvent.clear(value);
@@ -100,8 +102,8 @@ describe("InvestmentValueSheet", () => {
     await userEvent.click(within(sheet).getByRole("button", { name: "corregir valor del 2026-01-01" }));
     await userEvent.click(within(sheet).getByRole("button", { name: "Cancelar" }));
     expect(within(sheet).queryByText("Corregir valor del 2026-01-01")).not.toBeInTheDocument();
-    expect(within(sheet).getByLabelText("Fecha")).toHaveValue(TODAY);
-    expect(within(sheet).getByLabelText("Fecha")).toBeEnabled();
+    expect(pickerInput(sheet, "Fecha")).toHaveValue(TODAY_SHOWN);
+    expect(pickerInput(sheet, "Fecha")).toBeEnabled();
     expect(within(sheet).getByRole("textbox", { name: "Valor en pesos" })).toHaveValue("1.800.000");
   });
 
@@ -112,8 +114,8 @@ describe("InvestmentValueSheet", () => {
     await userEvent.click(within(sheet).getByRole("combobox", { name: "Inversión" }));
     await userEvent.click(await screen.findByRole("option", { name: "Binance · Cripto · USD" }));
     expect(within(sheet).queryByText(/Corregir valor del/)).not.toBeInTheDocument();
-    expect(within(sheet).getByLabelText("Fecha")).toHaveValue(TODAY);
-    expect(within(sheet).getByLabelText("Fecha")).toBeEnabled();
+    expect(pickerInput(sheet, "Fecha")).toHaveValue(TODAY_SHOWN);
+    expect(pickerInput(sheet, "Fecha")).toBeEnabled();
   });
 
   it("borra un valor después de confirmar y la hoja sigue abierta", async () => {
@@ -161,8 +163,8 @@ describe("InvestmentValueSheet", () => {
     await userEvent.click(within(screen.getByRole("dialog", { name: "Borrar valor" })).getByRole("button", { name: "Borrar" }));
     const sheet = await screen.findByRole("dialog", { name: "Anotar valor" });
     await waitFor(() => expect(within(sheet).queryByText(/Corregir valor del/)).not.toBeInTheDocument());
-    expect(within(sheet).getByLabelText("Fecha")).toHaveValue(TODAY);
-    expect(within(sheet).getByLabelText("Fecha")).toBeEnabled();
+    expect(pickerInput(sheet, "Fecha")).toHaveValue(TODAY_SHOWN);
+    expect(pickerInput(sheet, "Fecha")).toBeEnabled();
   });
 
   it("borrar el último valor saca su monto del valor precargado", async () => {

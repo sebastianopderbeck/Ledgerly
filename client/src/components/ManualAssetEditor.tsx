@@ -16,6 +16,7 @@ import {
 } from "../netWorth.js";
 import { useIsMobile } from "../useIsMobile.js";
 import { LIST_SECTION_SX } from "./listSection.js";
+import { DateField } from "./DateField.js";
 import { InstrumentField } from "./InstrumentField.js";
 import { MovementList } from "./MovementList.js";
 import { QuantityField } from "./QuantityField.js";
@@ -115,7 +116,6 @@ const ManualAssetForm = ({
     if (isCurrency(value)) setMoneda(value);
   };
   const changeMonto = (event: ChangeEvent<HTMLInputElement>) => setMonto(event.target.value);
-  const changeFecha = (event: ChangeEvent<HTMLInputElement>) => setFecha(event.target.value);
   const changeClase = (event: ChangeEvent<HTMLInputElement>) => {
     const parsed = investmentClassSchema.safeParse(event.target.value);
     if (parsed.success) setClase(parsed.data);
@@ -188,14 +188,7 @@ const ManualAssetForm = ({
   const valueFields = trackedAsset === null && (
     <>
       <Box sx={PAIR_SX}>
-        <TextField
-          type="date"
-          label="Fecha de valuación"
-          value={draft.fecha}
-          onChange={changeFecha}
-          fullWidth
-          slotProps={{ inputLabel: { shrink: true }, htmlInput: { max: today } }}
-        />
+        <DateField label="Fecha de valuación" value={draft.fecha} onChange={setFecha} max={today} />
         <TextField
           label={VALUE_LABELS[draft.moneda]}
           value={draft.monto}

@@ -4,6 +4,7 @@ import { CssBaseline, ThemeProvider } from "@mui/material";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MemoryRouter } from "react-router-dom";
 import { ColorModeProvider, useColorModeState } from "../theme.js";
+import { DatePickersProvider } from "../components/DatePickersProvider.js";
 
 interface ProvidersProps {
   children: ReactNode;
@@ -18,9 +19,11 @@ const Providers = ({ children, route, queryClient }: ProvidersProps) => {
     <ColorModeProvider value={colorMode}>
       <ThemeProvider theme={colorMode.theme}>
         <CssBaseline />
-        <QueryClientProvider client={client}>
-          <MemoryRouter initialEntries={[route]}>{children}</MemoryRouter>
-        </QueryClientProvider>
+        <DatePickersProvider>
+          <QueryClientProvider client={client}>
+            <MemoryRouter initialEntries={[route]}>{children}</MemoryRouter>
+          </QueryClientProvider>
+        </DatePickersProvider>
       </ThemeProvider>
     </ColorModeProvider>
   );

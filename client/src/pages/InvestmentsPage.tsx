@@ -18,7 +18,6 @@ import { staggerContainer } from "../components/motion/variants.js";
 import { tapTargetSx } from "../components/tapTarget.js";
 import { useManualAssetEditor } from "../components/useManualAssetEditor.js";
 import { formatMoney } from "../format.js";
-import { AUTOMATIC_VALUE_HINT } from "../instruments.js";
 import { useInvestmentsPage, type InvestmentsPageState } from "./useInvestmentsPage.js";
 
 interface InvestmentsHeaderProps {
@@ -35,7 +34,6 @@ interface InvestmentsContentProps {
 }
 
 const FIELDS: FilterField[] = ["year", "currency"];
-const INTRO = "Con cuánto empezaste, cuánto pusiste y cuánto rindió lo que invertís en bonos, acciones y cripto.";
 const EMPTY_TEXT = "Anotá con cuánto empezaste el año en cada tipo y empezá a registrar tus aportes.";
 const NO_VALUES_TEXT = "No hay valores anotados en este período.";
 const FOOTNOTE_TAIL = "Rendimiento simple: ganancia sobre lo que tenías más lo que pusiste.";
@@ -49,23 +47,15 @@ const deleteMessage = (asset: ManualAssetDTO | null): string =>
 
 const InvestmentsHeader = ({
   canRecord, canRecordValue, onAddMovement, onAddValue, onAddInvestment,
-}: InvestmentsHeaderProps) => {
-  const automaticValueHint = canRecord && !canRecordValue && (
-    <Typography variant="caption" color="text.secondary">{AUTOMATIC_VALUE_HINT}</Typography>
-  );
-
-  return (
-    <Stack direction={{ xs: "column", md: "row" }} sx={headerSx}>
-      <Typography variant="body2" color="text.secondary">{INTRO}</Typography>
-      <Stack direction={{ xs: "column", sm: "row" }} sx={actionsSx}>
-        <Button variant="contained" disabled={!canRecord} onClick={onAddMovement} sx={tapTargetSx}>Anotar aporte</Button>
-        <Button variant="outlined" disabled={!canRecordValue} onClick={onAddValue} sx={tapTargetSx}>Anotar valor</Button>
-        <Button variant="outlined" startIcon={<AddIcon />} onClick={onAddInvestment} sx={tapTargetSx}>Agregar inversión</Button>
-      </Stack>
-      {automaticValueHint}
+}: InvestmentsHeaderProps) => (
+  <Stack direction={{ xs: "column", md: "row" }} sx={headerSx}>
+    <Stack direction={{ xs: "column", sm: "row" }} sx={actionsSx}>
+      <Button variant="contained" disabled={!canRecord} onClick={onAddMovement} sx={tapTargetSx}>Anotar aporte</Button>
+      <Button variant="outlined" disabled={!canRecordValue} onClick={onAddValue} sx={tapTargetSx}>Anotar valor</Button>
+      <Button variant="outlined" startIcon={<AddIcon />} onClick={onAddInvestment} sx={tapTargetSx}>Agregar inversión</Button>
     </Stack>
-  );
-};
+  </Stack>
+);
 
 const InvestmentsContent = ({ page, onEditAsset }: InvestmentsContentProps) => {
   const { data, isLoading, error, assets, currency, today, funding, steps, inflacion, yearOptions, openValue } = page;

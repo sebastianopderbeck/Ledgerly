@@ -7,6 +7,7 @@ import {
 } from "../investmentForms.js";
 import { unitLabel } from "../instruments.js";
 import { ConfirmDialog } from "./ConfirmDialog.js";
+import { DateField } from "./DateField.js";
 import { InvestmentAssetSelect } from "./InvestmentAssetSelect.js";
 import { MovementList } from "./MovementList.js";
 import { QuantityField } from "./QuantityField.js";
@@ -54,7 +55,6 @@ const MovementForm = ({ assets, assetId, today, onDone, onSaved }: MovementFormP
   const changeTipo = (_event: MouseEvent<HTMLElement>, value: unknown) => {
     if (isMovementType(value)) setTipo(value);
   };
-  const changeFecha = (event: ChangeEvent<HTMLInputElement>) => setFecha(event.target.value);
   const changeMonto = (event: ChangeEvent<HTMLInputElement>) => setMonto(event.target.value);
   const changeValor = (event: ChangeEvent<HTMLInputElement>) => setValor(event.target.value);
   const correctAndFocus = (movementId: string) => {
@@ -101,14 +101,7 @@ const MovementForm = ({ assets, assetId, today, onDone, onSaved }: MovementFormP
         {typeButtons}
       </ToggleButtonGroup>
       <Box sx={DATE_AMOUNT_SX}>
-        <TextField
-          type="date"
-          label="Fecha"
-          value={draft.fecha}
-          onChange={changeFecha}
-          fullWidth
-          slotProps={{ inputLabel: { shrink: true }, htmlInput: { max: today } }}
-        />
+        <DateField label="Fecha" value={draft.fecha} onChange={setFecha} max={today} />
         <TextField
           label={AMOUNT_LABELS[currency]}
           value={draft.monto}

@@ -1,5 +1,6 @@
 import { describe, it, expect, afterEach, beforeEach, vi } from "vitest";
 import { cleanup, render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { App } from "./App.js";
 
 const NEW_SECTIONS = [
@@ -38,5 +39,15 @@ describe("rutas de las secciones nuevas", () => {
     window.history.pushState({}, "", "/presupuestos");
     render(<App />);
     expect(await screen.findByRole("heading", { level: 4, name: "Presupuestos" })).toBeInTheDocument();
+  });
+});
+
+describe("selector de fechas", () => {
+  it("Agregar servicio abre el editor con el calendario de Desde", async () => {
+    window.history.pushState({}, "", "/servicios");
+    render(<App />);
+    await userEvent.click(await screen.findByRole("button", { name: "Agregar servicio" }));
+    const sheet = await screen.findByRole("dialog", { name: "Nuevo servicio" });
+    expect(within(sheet).getByRole("group", { name: "Desde" })).toBeInTheDocument();
   });
 });
