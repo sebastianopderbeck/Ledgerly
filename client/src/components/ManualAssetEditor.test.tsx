@@ -3,6 +3,7 @@ import { cleanup, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ManualAssetDTO } from "@ledgerly/shared";
 import { renderWithProviders } from "../testing/renderWithProviders.js";
+import { openPicker, pickerInput, typeInPicker } from "../testing/pickerField.js";
 import { emulateMobile } from "../testing/viewport.js";
 import { ManualAssetEditor } from "./ManualAssetEditor.js";
 
@@ -12,6 +13,7 @@ afterEach(() => {
 });
 
 const TODAY = "2026-10-03";
+const TODAY_SHOWN = "03/10/2026";
 
 const ahorros: ManualAssetDTO = {
   id: "a-ahorros", nombre: "Ahorros", tipo: "ahorro", moneda: "USD", clase: null, movimientos: [], instrumento: null,
@@ -19,6 +21,7 @@ const ahorros: ManualAssetDTO = {
 };
 
 const YEAR_START = "2026-01-01";
+const YEAR_START_SHOWN = "01/01/2026";
 
 const binance: ManualAssetDTO = {
   id: "a-bin", nombre: "Binance", tipo: "inversion", moneda: "USD", clase: "cripto",
@@ -83,18 +86,19 @@ describe("ManualAssetEditor para un activo nuevo", () => {
     expect(within(sheet).getByRole("textbox", { name: "Valor en dólares" })).toBeInTheDocument();
   });
 
-  it("la fecha arranca en hoy y no deja elegir días futuros", () => {
+  it("la fecha arranca en hoy y no deja elegir días futuros", async () => {
     const { sheet } = setup();
-    const fecha = within(sheet).getByLabelText("Fecha de valuación");
-    expect(fecha).toHaveValue(TODAY);
-    expect(fecha).toHaveAttribute("max", TODAY);
+    expect(pickerInput(sheet, "Fecha de valuación")).toHaveValue(TODAY_SHOWN);
+    const calendar = await openPicker(sheet, "Fecha de valuación");
+    expect(within(calendar).getByRole("gridcell", { name: "3" })).toBeEnabled();
+    expect(within(calendar).getByRole("gridcell", { name: "4" })).toBeDisabled();
   });
 
   it("vaciar la fecha deshabilita Guardar", async () => {
     const { sheet } = setup();
     await userEvent.type(within(sheet).getByRole("textbox", { name: "Nombre" }), "Caja");
     await userEvent.type(within(sheet).getByRole("textbox", { name: "Valor en pesos" }), "100");
-    await userEvent.clear(within(sheet).getByLabelText("Fecha de valuación"));
+    typeInPicker(sheet, "Fecha de valuación", "");
     expect(within(sheet).getByRole("button", { name: "Guardar" })).toBeDisabled();
   });
 
@@ -165,9 +169,9 @@ describe("ManualAssetEditor para inversiones", () => {
     await chooseType(sheet, "Inversiones");
     const origen = within(sheet).getByRole("group", { name: "origen" });
     expect(within(origen).getByRole("button", { name: "Ya la tenía al empezar el año" })).toHaveAttribute("aria-pressed", "true");
-    expect(within(sheet).getByLabelText("Fecha de valuación")).toHaveValue(YEAR_START);
+    expect(pickerInput(sheet, "Fecha de valuación")).toHaveValue(YEAR_START_SHOWN);
     await userEvent.click(within(origen).getByRole("button", { name: "La pongo ahora" }));
-    expect(within(sheet).getByLabelText("Fecha de valuación")).toHaveValue(TODAY);
+    expect(pickerInput(sheet, "Fecha de valuación")).toHaveValue(TODAY_SHOWN);
     await userEvent.type(within(sheet).getByRole("textbox", { name: "Nombre" }), "Binance");
     await userEvent.type(within(sheet).getByRole("textbox", { name: "Valor en pesos" }), "1.000");
     expect(within(sheet).getByRole("button", { name: "Guardar" })).toBeDisabled();
@@ -186,7 +190,7 @@ describe("ManualAssetEditor para inversiones", () => {
   it("con el tipo preelegido arranca como inversión al 1 de enero", () => {
     const { sheet } = setup({ presetTipo: "inversion" });
     expect(within(sheet).getByRole("combobox", { name: "Tipo" })).toHaveTextContent("Inversiones");
-    expect(within(sheet).getByLabelText("Fecha de valuación")).toHaveValue(YEAR_START);
+    expect(pickerInput(sheet, "Fecha de valuación")).toHaveValue(YEAR_START_SHOWN);
   });
 
   it("al editar lista los aportes y retiros y borra uno", async () => {

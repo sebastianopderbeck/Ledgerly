@@ -3,10 +3,12 @@ import { cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ManualAssetDTO } from "@ledgerly/shared";
 import { renderWithProviders } from "../testing/renderWithProviders.js";
+import { pickerInput, typeInPicker } from "../testing/pickerField.js";
 import { BINANCE, BONOS, shown } from "../testing/investmentFixtures.js";
 import { InvestmentMovementSheet } from "./InvestmentMovementSheet.js";
 
 const TODAY = "2026-12-01";
+const TODAY_SHOWN = "01/12/2026";
 
 let reply: { status: number; body: unknown };
 
@@ -79,6 +81,14 @@ describe("InvestmentMovementSheet", () => {
     expect(postedBody().body).toEqual({ fecha: TODAY, tipo: "retiro", monto: 100000, valor: 1700000 });
   });
 
+  it("anota el movimiento con la fecha elegida", async () => {
+    const { sheet } = setup([BONOS]);
+    typeInPicker(sheet, "Fecha", "15/11/2026");
+    await userEvent.type(within(sheet).getByRole("textbox", { name: "Monto en pesos" }), "100.000");
+    await userEvent.click(within(sheet).getByRole("button", { name: "Guardar" }));
+    expect(postedBody().body).toEqual({ fecha: "2026-11-15", tipo: "aporte", monto: 100000 });
+  });
+
   it("muestra el error del server", async () => {
     reply = { status: 400, body: { error: "La fecha del movimiento no puede ser futura" } };
     const { sheet } = setup([BONOS]);
@@ -106,8 +116,8 @@ describe("InvestmentMovementSheet", () => {
     const { sheet, onClose } = setup([CON_RETIRO, BINANCE], "a-bonos");
     await userEvent.click(within(sheet).getByRole("button", { name: named("corregir aporte del 2026-06-10 de $ 500.000,00") }));
     expect(within(sheet).getByText("Corregir aporte del 2026-06-10")).toBeInTheDocument();
-    expect(within(sheet).getByLabelText("Fecha")).toHaveValue("2026-06-10");
-    expect(within(sheet).getByLabelText("Fecha")).toBeEnabled();
+    expect(pickerInput(sheet, "Fecha")).toHaveValue("10/06/2026");
+    expect(pickerInput(sheet, "Fecha")).toBeEnabled();
     const monto = within(sheet).getByRole("textbox", { name: "Monto en pesos" });
     expect(monto).toHaveValue("500.000");
     expect(monto).toHaveFocus();
@@ -127,7 +137,7 @@ describe("InvestmentMovementSheet", () => {
     await userEvent.click(within(sheet).getByRole("button", { name: named("corregir aporte del 2026-06-10 de $ 500.000,00") }));
     await userEvent.click(within(sheet).getByRole("button", { name: "Cancelar" }));
     expect(within(sheet).queryByText(/Corregir aporte del/)).not.toBeInTheDocument();
-    expect(within(sheet).getByLabelText("Fecha")).toHaveValue(TODAY);
+    expect(pickerInput(sheet, "Fecha")).toHaveValue(TODAY_SHOWN);
     expect(within(sheet).getByRole("textbox", { name: "Monto en pesos" })).toHaveValue("");
     expect(within(sheet).getByRole("textbox", { name: "Valor de la inversión después del aporte" })).toBeInTheDocument();
   });
@@ -138,7 +148,7 @@ describe("InvestmentMovementSheet", () => {
     await userEvent.click(within(sheet).getByRole("combobox", { name: "Inversión" }));
     await userEvent.click(await screen.findByRole("option", { name: "Binance · Cripto · USD" }));
     expect(within(sheet).queryByText(/Corregir aporte del/)).not.toBeInTheDocument();
-    expect(within(sheet).getByLabelText("Fecha")).toHaveValue(TODAY);
+    expect(pickerInput(sheet, "Fecha")).toHaveValue(TODAY_SHOWN);
   });
 
   it("borra un movimiento después de confirmar y la hoja sigue abierta", async () => {
@@ -168,7 +178,7 @@ describe("InvestmentMovementSheet", () => {
     await confirmDelete("borrar aporte del 2026-06-10 de $ 500.000,00");
     const sheet = await reopenedSheet();
     await waitFor(() => expect(within(sheet).queryByText(/Corregir aporte del/)).not.toBeInTheDocument());
-    expect(within(sheet).getByLabelText("Fecha")).toHaveValue(TODAY);
+    expect(pickerInput(sheet, "Fecha")).toHaveValue(TODAY_SHOWN);
   });
 
   it("si el borrado falla sigue la corrección", async () => {

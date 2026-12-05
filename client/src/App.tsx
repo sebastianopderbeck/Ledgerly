@@ -8,6 +8,7 @@ import { Layout } from "./components/layout/Layout.js";
 import { AuthGate } from "./components/auth/AuthGate.js";
 import { createAppQueryClient } from "./auth/queryClient.js";
 import { PageTransition } from "./components/motion/PageTransition.js";
+import { DatePickersProvider } from "./components/DatePickersProvider.js";
 import { DashboardPage } from "./pages/DashboardPage.js";
 import { ImportPage } from "./pages/ImportPage.js";
 import { TransactionsPage } from "./pages/TransactionsPage.js";
@@ -62,17 +63,19 @@ export const App = () => {
     <ColorModeProvider value={colorMode}>
       <ThemeProvider theme={colorMode.theme}>
         <CssBaseline />
-        <MotionConfig reducedMotion="user">
-          <QueryClientProvider client={queryClient}>
-            <BrowserRouter>
-              <AuthGate>
-                <Layout>
-                  <AnimatedRoutes />
-                </Layout>
-              </AuthGate>
-            </BrowserRouter>
-          </QueryClientProvider>
-        </MotionConfig>
+        <DatePickersProvider>
+          <MotionConfig reducedMotion="user">
+            <QueryClientProvider client={queryClient}>
+              <BrowserRouter>
+                <AuthGate>
+                  <Layout>
+                    <AnimatedRoutes />
+                  </Layout>
+                </AuthGate>
+              </BrowserRouter>
+            </QueryClientProvider>
+          </MotionConfig>
+        </DatePickersProvider>
       </ThemeProvider>
     </ColorModeProvider>
   );

@@ -5,6 +5,7 @@ import {
   CADENCIA_SERVICIO_LABEL, FIXED_SERVICE_CADENCIAS, SERVICE_NAME_MAX_LENGTH, isFixedServiceCadencia,
   type FixedServiceRequest,
 } from "../fixedServices.js";
+import { MonthField } from "./MonthField.js";
 import { ResponsiveSheet } from "./ResponsiveSheet.js";
 import { tapTargetSx } from "./tapTarget.js";
 import { useFixedServiceForm } from "./useFixedServiceForm.js";
@@ -29,7 +30,6 @@ const DESDE_HELPER: Record<FixedServiceCadencia, string> = {
 };
 const HASTA_HELPER = "Dejá vacío mientras lo sigas pagando";
 const DELETE_HELPER = "Lo saca también de los meses pasados. Para dejar de pagarlo, completá Hasta.";
-const MONTH_SLOT_PROPS = { inputLabel: { shrink: true } };
 
 const cadenceButtons = FIXED_SERVICE_CADENCIAS.map((cadencia) => (
   <ToggleButton key={cadencia} value={cadencia} sx={tapTargetSx}>{CADENCIA_SERVICIO_LABEL[cadencia]}</ToggleButton>
@@ -44,22 +44,13 @@ const FixedServiceForm = ({ service, mesActual, error, saving, onSave, onDelete 
   const changeCadencia = (_event: MouseEvent<HTMLElement>, value: unknown) => {
     if (isFixedServiceCadencia(value)) setCadencia(value);
   };
-  const changeDesde = (event: ChangeEvent<HTMLInputElement>) => setDesde(event.target.value);
-  const changeHasta = (event: ChangeEvent<HTMLInputElement>) => setHasta(event.target.value);
   const save = () => {
     if (request) onSave(request);
   };
 
+  const desdeHelper = DESDE_HELPER[draft.cadencia];
   const hastaField = editing && (
-    <TextField
-      type="month"
-      label="Hasta"
-      value={draft.hasta}
-      onChange={changeHasta}
-      fullWidth
-      helperText={HASTA_HELPER}
-      slotProps={MONTH_SLOT_PROPS}
-    />
+    <MonthField label="Hasta" value={draft.hasta} onChange={setHasta} helperText={HASTA_HELPER} clearable />
   );
   const errorAlert = error && <Alert severity="error">{error}</Alert>;
   const deleteButton = editing && <Button fullWidth color="error" onClick={onDelete} sx={tapTargetSx}>Borrar</Button>;
@@ -84,15 +75,7 @@ const FixedServiceForm = ({ service, mesActual, error, saving, onSave, onDelete 
       <ToggleButtonGroup exclusive fullWidth aria-label="cadencia" value={draft.cadencia} onChange={changeCadencia}>
         {cadenceButtons}
       </ToggleButtonGroup>
-      <TextField
-        type="month"
-        label="Desde"
-        value={draft.desde}
-        onChange={changeDesde}
-        fullWidth
-        helperText={DESDE_HELPER[draft.cadencia]}
-        slotProps={MONTH_SLOT_PROPS}
-      />
+      <MonthField label="Desde" value={draft.desde} onChange={setDesde} helperText={desdeHelper} />
       {hastaField}
       {errorAlert}
       <Box sx={{ display: "flex", gap: 1 }}>

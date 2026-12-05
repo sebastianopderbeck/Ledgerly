@@ -1,9 +1,10 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { cleanup, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { CardServiceDTO, FixedServiceDTO } from "@ledgerly/shared";
 import { formatMoney } from "../format.js";
 import { renderWithProviders } from "../testing/renderWithProviders.js";
+import { pickerInput, typeInPicker } from "../testing/pickerField.js";
 import { emulateMobile } from "../testing/viewport.js";
 import { FixedServicesPage } from "./FixedServicesPage.js";
 
@@ -118,7 +119,7 @@ describe("FixedServicesPage", () => {
     await userEvent.type(within(sheet).getByRole("textbox", { name: "Nombre" }), "Internet");
     await userEvent.type(within(sheet).getByRole("textbox", { name: "Monto en pesos" }), "25.000");
     await userEvent.click(within(sheet).getByRole("button", { name: "Bimestral" }));
-    fireEvent.change(within(sheet).getByLabelText("Desde"), { target: { value: "2026-11" } });
+    typeInPicker(sheet, "Desde", "noviembre 2026");
     expect(within(sheet).queryByLabelText("Hasta")).not.toBeInTheDocument();
     await userEvent.click(within(sheet).getByRole("button", { name: "Guardar" }));
     await waitFor(() => expect(requests("POST")).toEqual([{
@@ -136,7 +137,7 @@ describe("FixedServicesPage", () => {
     await userEvent.type(within(sheet).getByRole("textbox", { name: "Monto en pesos" }), "120.000");
     await userEvent.click(within(sheet).getByRole("button", { name: "Anual" }));
     expect(within(sheet).getByText("El mes en que lo pagás")).toBeInTheDocument();
-    fireEvent.change(within(sheet).getByLabelText("Desde"), { target: { value: "2027-01" } });
+    typeInPicker(sheet, "Desde", "enero 2027");
     await userEvent.click(within(sheet).getByRole("button", { name: "Guardar" }));
     await waitFor(() => expect(requests("POST")).toEqual([{
       url: "/api/fixed-services",
@@ -168,16 +169,25 @@ describe("FixedServicesPage", () => {
   it("completar Hasta da de baja el servicio", async () => {
     renderPage();
     const sheet = await editar("Luz");
-    fireEvent.change(within(sheet).getByLabelText("Hasta"), { target: { value: "2026-10" } });
+    typeInPicker(sheet, "Hasta", "octubre 2026");
     await userEvent.click(within(sheet).getByRole("button", { name: "Guardar" }));
     await waitFor(() => expect(requests("PATCH")).toEqual([{ url: "/api/fixed-services/f-luz", body: { hasta: "2026-10" } }]));
+  });
+
+  it("vaciar Hasta vuelve a dar de alta el servicio", async () => {
+    renderPage();
+    const sheet = await editar("Cable");
+    expect(pickerInput(sheet, "Hasta")).toHaveValue("agosto 2026");
+    await userEvent.click(within(sheet).getByRole("button", { name: "Vaciar" }));
+    await userEvent.click(within(sheet).getByRole("button", { name: "Guardar" }));
+    await waitFor(() => expect(requests("PATCH")).toEqual([{ url: "/api/fixed-services/f-cable", body: { hasta: null } }]));
   });
 
   it("si el server rechaza la edición muestra el error y el editor queda abierto", async () => {
     mutationReply = { status: 400, body: { error: INVALID } };
     renderPage();
     const sheet = await editar("Luz");
-    fireEvent.change(within(sheet).getByLabelText("Hasta"), { target: { value: "2026-10" } });
+    typeInPicker(sheet, "Hasta", "octubre 2026");
     await userEvent.click(within(sheet).getByRole("button", { name: "Guardar" }));
     expect(await within(sheet).findByText(INVALID)).toBeInTheDocument();
     expect(screen.getByRole("dialog", { name: "Editar servicio" })).toBeInTheDocument();

@@ -5,6 +5,7 @@ import EditOutlinedIcon from "@mui/icons-material/EditOutlined";
 import type { ManualAssetDTO } from "@ledgerly/shared";
 import { VALUE_LABELS, correctionTitle, deleteValuationMessage, type ValuationRow } from "../investmentForms.js";
 import { ConfirmDialog } from "./ConfirmDialog.js";
+import { DateField } from "./DateField.js";
 import { InvestmentAssetSelect } from "./InvestmentAssetSelect.js";
 import { ResponsiveSheet } from "./ResponsiveSheet.js";
 import { iconTapTargetSx, tapTargetSx } from "./tapTarget.js";
@@ -72,13 +73,13 @@ const ValueForm = ({ assets, assetId, today, onDone }: ValueFormProps) => {
   } = useInvestmentValueSheet(assets, today, assetId, onDone);
   const valorRef = useRef<HTMLInputElement>(null);
 
-  const changeFecha = (event: ChangeEvent<HTMLInputElement>) => setFecha(event.target.value);
   const changeValor = (event: ChangeEvent<HTMLInputElement>) => setValor(event.target.value);
   const correctAndFocus = (fecha: string) => {
     correct(fecha);
     valorRef.current?.focus();
   };
 
+  const fechaBloqueada = corrigiendo !== null;
   const correctionHeading = corrigiendo && <Typography variant="subtitle2">{correctionTitle(corrigiendo)}</Typography>;
   const cancelButton = corrigiendo && (
     <Button fullWidth variant="outlined" onClick={cancelCorrection} sx={tapTargetSx}>Cancelar</Button>
@@ -93,15 +94,7 @@ const ValueForm = ({ assets, assetId, today, onDone }: ValueFormProps) => {
     <Box sx={{ display: "grid", gap: 2, pt: 1 }}>
       <InvestmentAssetSelect value={draft.assetId} options={options} onChange={selectAsset} />
       {correctionHeading}
-      <TextField
-        type="date"
-        label="Fecha"
-        value={draft.fecha}
-        onChange={changeFecha}
-        disabled={corrigiendo !== null}
-        fullWidth
-        slotProps={{ inputLabel: { shrink: true }, htmlInput: { max: today } }}
-      />
+      <DateField label="Fecha" value={draft.fecha} onChange={setFecha} max={today} disabled={fechaBloqueada} />
       <TextField
         label={VALUE_LABELS[currency]}
         value={draft.valor}
