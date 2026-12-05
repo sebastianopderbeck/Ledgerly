@@ -75,7 +75,6 @@ describe("InvestmentsPage", () => {
   it("muestra el puente, el flujo, la tabla por clase y la nota del MEP", async () => {
     renderPage();
     expect(await screen.findByText("Tenés hoy")).toBeInTheDocument();
-    expect(screen.getByText(/Con cuánto empezaste, cuánto pusiste y cuánto rindió/)).toBeInTheDocument();
     expect(screen.getByRole("list", { name: "pasos del puente" })).toHaveTextContent("Rendimiento");
     expect(screen.getByText("De dónde salió la plata para invertir")).toBeInTheDocument();
     expect(within(screen.getByRole("table")).getByText("Cripto")).toBeInTheDocument();
@@ -168,13 +167,11 @@ describe("InvestmentsPage", () => {
     await screen.findByText("Tenés hoy");
     expect(screen.getByRole("button", { name: "Anotar valor" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Anotar aporte" })).toBeEnabled();
-    expect(screen.getByText("El valor de las inversiones con instrumento se calcula solo")).toBeInTheDocument();
   });
 
-  it("con alguna inversión a mano Anotar valor sigue habilitado y no muestra el texto", async () => {
+  it("con alguna inversión a mano Anotar valor sigue habilitado", async () => {
     renderPage();
     await screen.findByText("Tenés hoy");
     expect(screen.getByRole("button", { name: "Anotar valor" })).toBeEnabled();
-    expect(screen.queryByText("El valor de las inversiones con instrumento se calcula solo")).not.toBeInTheDocument();
   });
 });

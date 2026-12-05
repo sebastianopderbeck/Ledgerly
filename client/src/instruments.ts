@@ -21,7 +21,6 @@ export const QUANTITY_LABEL = "Cantidad";
 export const BOND_PAYMENTS_NOTE = "Los pagos de renta y amortización todavía no se descuentan: el día de pago el valor baja";
 export const PENDING_SAVE_NOTICE = "Se guardó; el precio se actualiza cuando la fuente responda";
 export const INSTRUMENT_LOCKED_NOTE = "Con instrumento, el tipo y la clase no se pueden cambiar";
-export const AUTOMATIC_VALUE_HINT = "El valor de las inversiones con instrumento se calcula solo";
 
 const CRYPTO_DECIMALS = 8;
 const CRYPTO_FACTOR = 10 ** CRYPTO_DECIMALS;
