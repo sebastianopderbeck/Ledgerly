@@ -7,5 +7,6 @@ export default defineConfig({
     environment: "node",
     environmentMatchGlobs: [["client/**", "jsdom"]],
     setupFiles: ["./client/vitest.setup.ts"],
+    server: { deps: { inline: ["@mui/x-date-pickers"] } },
   },
 });
