@@ -344,3 +344,7 @@ If Google revokes the token (password change, manual revocation or 6 months with
 - The iCloud app password lives in the macOS Keychain (development) or in the Sensitive variable `ICLOUD_APP_PASSWORD` in Vercel (production): the server reads it on every run and never logs it or sends it to the client.
 - In production, image coupons are sent to Google Cloud Vision to be read; the server does not log the image.
 - The backups in `backups/` contain real data and are gitignored.
+
+## License
+
+Released under the [MIT License](LICENSE).
