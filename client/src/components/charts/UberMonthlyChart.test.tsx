@@ -3,6 +3,7 @@ import { cleanup, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { alpha } from "@mui/material/styles";
 import { renderWithProviders } from "../../testing/renderWithProviders.js";
+import { emulateDesktop, emulateMobile } from "../../testing/viewport.js";
 import { uberMonth } from "../../testing/uberFixtures.js";
 import type { UberBar } from "../../uberTrips.js";
 import { UberMonthlyChart } from "./UberMonthlyChart.js";
@@ -15,11 +16,13 @@ interface StubBarProps {
   data: StubRow[];
   colors: (bar: { data: StubRow }) => string;
   onClick: (bar: { indexValue: string }) => void;
+  axisBottom?: { tickValues?: string[] };
 }
 
 vi.mock("@nivo/bar", () => ({
-  ResponsiveBar: ({ data, colors, onClick }: StubBarProps) => (
+  ResponsiveBar: ({ data, colors, onClick, axisBottom }: StubBarProps) => (
     <>
+      <span data-testid="ticks">{JSON.stringify(axisBottom?.tickValues ?? null)}</span>
       {data.map((row) => (
         <button key={row.month} type="button" data-color={colors({ data: row })} onClick={() => onClick({ indexValue: row.month })}>
           {row.month}
@@ -55,6 +58,15 @@ describe("UberMonthlyChart", () => {
     expect(selected).not.toBe("");
     expect(colorOf("2026-08")).toBe(alpha(selected, 0.35));
     expect(colorOf("2026-10")).toBe(alpha(selected, 0.15));
+  });
+
+  it("en el celular no amontona los meses del eje", () => {
+    emulateMobile();
+    const year = Array.from({ length: 12 }, (_, index) => ({ ...uberMonth(`2026-${String(index + 1).padStart(2, "0")}`, 1_000), tone: "normal" as const }));
+    renderWithProviders(<UberMonthlyChart bars={year} onSelect={vi.fn()} />);
+    const ticks: unknown = JSON.parse(screen.getByTestId("ticks").textContent ?? "null");
+    expect(Array.isArray(ticks) && ticks.length <= 6).toBe(true);
+    emulateDesktop();
   });
 
   it("lleva el título Por mes", () => {

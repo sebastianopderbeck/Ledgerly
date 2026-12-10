@@ -40,7 +40,7 @@ const UberBarTooltip = ({ data: { month, total, trips }, color }: UberBarTooltip
 
 export const UberMonthlyChart = ({ bars, onSelect }: UberMonthlyChartProps) => {
   const theme = useTheme();
-  const { seriesMargin } = useChartLayout();
+  const { seriesMargin, bottomTicks } = useChartLayout();
   const primary = theme.palette.primary.main;
   const rows: UberBarRow[] = bars.map(({ month, total, trips, tone }) => ({ month, total, trips, tone }));
   const colorOf = (tone: UberBarTone): string => (tone === "selected" ? primary : alpha(primary, TONE_OPACITY[tone]));
@@ -59,7 +59,12 @@ export const UberMonthlyChart = ({ bars, onSelect }: UberMonthlyChartProps) => {
           borderRadius={6}
           enableLabel={false}
           enableGridX={false}
-          axisBottom={{ tickSize: 0, tickPadding: 10, format: (value) => monthAbbreviation(String(value)) }}
+          axisBottom={{
+            tickSize: 0,
+            tickPadding: 10,
+            tickValues: bottomTicks(rows.map(({ month }) => month)),
+            format: (value) => monthAbbreviation(String(value)),
+          }}
           axisLeft={{ tickSize: 0, tickPadding: 8, format: (value) => formatMoneyCompact(Number(value), "ARS") }}
           tooltip={UberBarTooltip}
           onClick={({ indexValue }) => onSelect(String(indexValue))}
