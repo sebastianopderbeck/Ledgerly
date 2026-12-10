@@ -39,6 +39,7 @@ export interface UberMonthView {
   listTitle: string;
   listCount: string;
   groups: UberStatementGroup[];
+  emptyMessage: string | null;
 }
 
 export interface UberMonthViewInput {
@@ -171,15 +172,23 @@ const groupsOf = (movements: UberMovement[], statements: StatementDTO[], month: 
 
 const emptyMonth = (month: string): UberMonth => ({ month, total: 0, trips: 0, tripsAmount: 0, partial: false });
 
+const emptyMessageOf = (current: UberMonth, groups: UberStatementGroup[]): string | null => {
+  if (groups.length > 0) return null;
+  const name = monthName(current.month);
+  return current.partial ? `Todavía no hay viajes en ${name}.` : `No hubo viajes en ${name}.`;
+};
+
 export const uberMonthView = ({ months, movements, statements, selected }: UberMonthViewInput): UberMonthView => {
   const index = months.findIndex(({ month }) => month === selected);
   const current = months[index] ?? emptyMonth(selected);
+  const groups = groupsOf(movements, statements, selected);
   return {
     month: selected,
     partial: current.partial,
     kpis: kpisOf(months, index >= 0 ? months.slice(0, index) : [], current, movements),
     listTitle: `Viajes de ${monthName(selected)}`,
     listCount: uberTripsLabel(current.trips),
-    groups: groupsOf(movements, statements, selected),
+    groups,
+    emptyMessage: emptyMessageOf(current, groups),
   };
 };

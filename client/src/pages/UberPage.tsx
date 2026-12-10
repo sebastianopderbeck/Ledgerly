@@ -41,7 +41,7 @@ export const UberPage = () => {
     );
   }
 
-  const { month, partial, kpis, listTitle, listCount, groups } = monthView;
+  const { month, partial, kpis, listTitle, listCount, groups, emptyMessage } = monthView;
 
   return (
     <>
@@ -49,7 +49,7 @@ export const UberPage = () => {
       <BudgetMonthPicker month={month} months={monthKeys} partial={partial} onChange={selectMonth} />
       <UberKpiCards kpis={kpis} />
       <UberMonthlyChart bars={bars} onSelect={selectMonth} />
-      <UberTripsList title={listTitle} count={listCount} groups={groups} />
+      <UberTripsList title={listTitle} count={listCount} groups={groups} emptyMessage={emptyMessage} />
     </>
   );
 };

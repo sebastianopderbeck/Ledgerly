@@ -7,6 +7,7 @@ interface UberTripsListProps {
   title: string;
   count: string;
   groups: UberStatementGroup[];
+  emptyMessage: string | null;
 }
 
 interface UberGroupProps {
@@ -54,12 +55,19 @@ const UberGroup = ({ group: { title, subtotal, rows } }: UberGroupProps) => (
   </Box>
 );
 
-export const UberTripsList = ({ title, count, groups }: UberTripsListProps) => (
-  <Card sx={{ mt: 3, overflow: "hidden" }}>
-    <Box sx={lineSx}>
-      <Typography variant="subtitle1" sx={{ fontWeight: 600 }}>{title}</Typography>
-      <Typography variant="body2" color="text.secondary">{count}</Typography>
-    </Box>
-    {groups.map((group) => <UberGroup key={group.key} group={group} />)}
-  </Card>
-);
+export const UberTripsList = ({ title, count, groups, emptyMessage }: UberTripsListProps) => {
+  const emptyLine = emptyMessage === null
+    ? null
+    : <Typography variant="body2" color="text.secondary" sx={{ px: 2, py: 2 }}>{emptyMessage}</Typography>;
+
+  return (
+    <Card sx={{ mt: 3, overflow: "hidden" }}>
+      <Box sx={lineSx}>
+        <Typography variant="subtitle1" sx={{ fontWeight: 600 }}>{title}</Typography>
+        <Typography variant="body2" color="text.secondary">{count}</Typography>
+      </Box>
+      {groups.map((group) => <UberGroup key={group.key} group={group} />)}
+      {emptyLine}
+    </Card>
+  );
+};

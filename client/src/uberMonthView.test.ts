@@ -40,6 +40,16 @@ describe("uberMonthView", () => {
     expect(view("2026-10", list).kpis).toMatchObject({ baselineLabel: "Promedio 3 meses", baseline: 20_000 });
   });
 
+  it("un mes sin viajes avisa que no hubo", () => {
+    expect(view("2026-07").emptyMessage).toBe("No hubo viajes en julio.");
+    expect(view("2026-09").emptyMessage).toBeNull();
+  });
+
+  it("un mes parcial sin viajes avisa que todavía no hay", () => {
+    const list = [...months.slice(0, 4), uberMonth("2026-11", 0, { trips: 0, tripsAmount: 0, partial: true })];
+    expect(view("2026-11", list).emptyMessage).toBe("Todavía no hay viajes en noviembre.");
+  });
+
   it("un mes completo compara contra el anterior y contra el promedio", () => {
     expect(view("2026-09").kpis).toEqual({
       monthLabel: "Septiembre",
