@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi, afterEach } from "vitest";
 import { formatMoney } from "./format.js";
 import { statement } from "./testing/vencimientosFixtures.js";
 import { uberMonth, uberTx } from "./testing/uberFixtures.js";
@@ -31,6 +31,10 @@ const movements = uberMovements([
 const view = (selected: string, list: UberMonth[] = months) => uberMonthView({ months: list, movements, statements, selected });
 
 describe("uberMonthView", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
   it("si hubo viajes antes del primer mes que se muestra no dice que es el primero", () => {
     expect(view("2026-10", [uberMonth("2026-10", 6_000)]).kpis.totalSub).toBe("sin mes anterior para comparar");
   });
@@ -48,6 +52,13 @@ describe("uberMonthView", () => {
   it("un mes parcial sin viajes avisa que todavía no hay", () => {
     const list = [...months.slice(0, 4), uberMonth("2026-11", 0, { trips: 0, tripsAmount: 0, partial: true })];
     expect(view("2026-11", list).emptyMessage).toBe("Todavía no hay viajes en noviembre.");
+  });
+
+  it("el nombre del mes no depende de cómo formatea Intl", () => {
+    vi.spyOn(Intl, "DateTimeFormat").mockImplementation(function otherFormat() {
+      return { format: () => "2026 sept." } as unknown as Intl.DateTimeFormat;
+    });
+    expect(view("2026-09").kpis.monthLabel).toBe("Septiembre");
   });
 
   it("un mes completo compara contra el anterior y contra el promedio", () => {

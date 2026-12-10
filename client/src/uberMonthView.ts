@@ -1,6 +1,6 @@
 import type { StatementDTO } from "@ledgerly/shared";
-import { formatMoney, formatMonthLabel } from "./format.js";
-import { formatMonthYear, formatWeekdayShort } from "./isoDate.js";
+import { formatMoney } from "./format.js";
+import { formatMonthName, formatMonthYear, formatWeekdayShort } from "./isoDate.js";
 import type { UberMonth, UberMovement } from "./uberTrips.js";
 
 export const UBER_BASELINE_MONTHS = 3;
@@ -56,9 +56,9 @@ interface Baseline {
 
 const capitalize = (text: string): string => text.charAt(0).toUpperCase() + text.slice(1);
 
-const monthTitle = (month: string): string => formatMonthLabel(month).split(" ")[0];
+const monthName = (month: string): string => formatMonthName(month);
 
-const monthName = (month: string): string => monthTitle(month).toLowerCase();
+const monthTitle = (month: string): string => capitalize(monthName(month));
 
 const percentChange = (value: number, reference: number): number => Math.round((value / reference - 1) * 100);
 
