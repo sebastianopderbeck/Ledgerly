@@ -45,6 +45,22 @@ describe("SEED_RULES", () => {
     expect(SEED_RULES.length).toBeGreaterThan(3);
     expect(SEED_RULES.every((r) => r.category && r.pattern)).toBe(true);
   });
+
+  const seeded: RuleInput[] = SEED_RULES.map((rule) => ({ ...rule, enabled: true }));
+
+  it.each([
+    ["PAYU*AR*UBER", "UBER"],
+    ["UBER TRIP", "UBER TRIP"],
+    ["DLO*DIDI", "DIDI"],
+    ["CABIFY AR 1234ABCD", "CABIFY AR 1234ABCD"],
+    ["SUBE VIAJES - BUSES", "SUBE VIAJES - BUSES"],
+  ])("%s es Transporte", (descriptionRaw, merchant) => {
+    expect(matchRule(descriptionRaw, merchant, seeded)).toBe("Transporte");
+  });
+
+  it("Transporte pide la palabra entera: un pedido con UBER o SUBE dentro de otra palabra es Comida", () => {
+    expect(matchRule("PEDIDOSYA*SUBERO PIZZAS", "SUBERO PIZZAS", seeded)).toBe("Comida");
+  });
 });
 
 describe("UNCATEGORIZED", () => {
