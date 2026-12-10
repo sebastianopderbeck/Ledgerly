@@ -86,7 +86,7 @@ const totalSubOf = (current: UberMonth, previous: UberMonth | undefined, hasEarl
 };
 
 const baselineOf = (before: UberMonth[]): Baseline | null => {
-  const complete = before.slice(-UBER_BASELINE_MONTHS).filter(({ partial }) => !partial);
+  const complete = before.filter(({ partial }) => !partial).slice(-UBER_BASELINE_MONTHS);
   if (complete.length === 0) return null;
   return { average: complete.reduce((sum, { total }) => sum + total, 0) / complete.length, count: complete.length };
 };

@@ -35,6 +35,11 @@ describe("uberMonthView", () => {
     expect(view("2026-10", [uberMonth("2026-10", 6_000)]).kpis.totalSub).toBe("sin mes anterior para comparar");
   });
 
+  it("con dos meses parciales seguidos promedia los últimos 3 completos", () => {
+    const list = [...months.slice(0, 3), uberMonth("2026-09", 24_000, { partial: true }), uberMonth("2026-10", 6_000, { partial: true })];
+    expect(view("2026-10", list).kpis).toMatchObject({ baselineLabel: "Promedio 3 meses", baseline: 20_000 });
+  });
+
   it("un mes completo compara contra el anterior y contra el promedio", () => {
     expect(view("2026-09").kpis).toEqual({
       monthLabel: "Septiembre",
