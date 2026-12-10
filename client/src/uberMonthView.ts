@@ -61,7 +61,7 @@ const monthName = (month: string): string => monthTitle(month).toLowerCase();
 
 const percentChange = (value: number, reference: number): number => Math.round((value / reference - 1) * 100);
 
-const tripsCount = (count: number): string => `${count} ${count === 1 ? "viaje" : "viajes"}`;
+export const uberTripsLabel = (count: number): string => `${count} ${count === 1 ? "viaje" : "viajes"}`;
 
 const formatFullDate = (fecha: string): string => {
   const [year, month, day] = fecha.slice(0, 10).split("-");
@@ -120,7 +120,7 @@ const kpisOf = (months: UberMonth[], before: UberMonth[], current: UberMonth): U
     trips: current.trips,
     tripsSub: tripsSubOf(current),
     yearTotal: year.reduce((sum, { total }) => sum + total, 0),
-    yearSub: tripsCount(year.reduce((sum, { trips }) => sum + trips, 0)),
+    yearSub: uberTripsLabel(year.reduce((sum, { trips }) => sum + trips, 0)),
   };
 };
 
@@ -175,7 +175,7 @@ export const uberMonthView = ({ months, movements, statements, selected }: UberM
     partial: current.partial,
     kpis: kpisOf(months, index >= 0 ? months.slice(0, index) : [], current),
     listTitle: `Viajes de ${monthName(selected)}`,
-    listCount: tripsCount(current.trips),
+    listCount: uberTripsLabel(current.trips),
     groups: groupsOf(movements, statements, selected),
   };
 };
