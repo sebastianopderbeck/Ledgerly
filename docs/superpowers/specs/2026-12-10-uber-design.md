@@ -160,10 +160,10 @@ viajes de Uber en los resúmenes importados.». Son retornos tempranos antes del
 La pestaña sigue llamándose «Uber», pero suma también los viajes de **Didi** y **Cabify**, todo junto y sin
 separar por app. En la lista, cada viaje muestra su comercio, así que se ve de qué app es.
 
-- **Qué es un viaje:** la misma regla de antes, con la palabra sola `UBER`, `DIDI` o `CABIFY` en el
-  `merchant`. Se excluyen los cargos que no son viajes según la palabra que sigue: `UBER EATS`, `UBER ONE`,
+- **Qué es un viaje:** la misma regla de antes, con la palabra sola `UBER`, `UBR` (así llegan algunos cargos
+  de Uber, como `UBR* PENDING.UBER.COM`), `DIDI` o `CABIFY` en el `merchant`. Se excluyen los cargos que no son viajes según la palabra que sigue: `UBER EATS`, `UBER ONE`,
   `UBER CASH` y `DIDI FOOD`. Las apps y sus exclusiones viven en `RIDE_APPS` (`client/src/uberTrips.ts`).
 - **Datos:** `GET /api/transactions` acepta `search` repetido y busca cualquiera de los comercios
-  («contiene», sin distinguir mayúsculas). La página pide `search=uber&search=didi&search=cabify` en un
-  solo pedido.
+  («contiene», sin distinguir mayúsculas). La página pide `search=uber&search=ubr&search=didi&search=cabify`
+  en un solo pedido.
 - **Textos:** la introducción y el aviso sin viajes nombran las tres apps.
