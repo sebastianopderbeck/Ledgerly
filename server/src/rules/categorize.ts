@@ -52,7 +52,7 @@ export function idsMatchingRule(candidates: RuleCandidate[], rule: RuleInput): s
 
 export const SEED_RULES: Omit<RuleInput, "enabled">[] = [
   { priority: 10, matchType: "regex", pattern: "NETFLIX|SPOTIFY|YOUTUBE|APPLE\\.COM|GOOGLE \\*|HBO|DISNEY", category: "Suscripciones" },
-  { priority: 20, matchType: "regex", pattern: "SUBE|UBER|CABIFY|DIDI", category: "Transporte" },
+  { priority: 20, matchType: "regex", pattern: "\\b(SUBE|UBER|CABIFY|DIDI)\\b", category: "Transporte" },
   { priority: 30, matchType: "regex", pattern: "PEDIDOSYA|RAPPI|CAFE|BAR|RESTO|HELAD|WORKPLACE|RAPANUI", category: "Comida" },
   { priority: 40, matchType: "regex", pattern: "CARREFOUR|COTO|DIA|JUMBO|MARKET|SUPER", category: "Supermercado" },
   { priority: 50, matchType: "regex", pattern: "PHARMACIE|FARMACIA|FIBRAHUMANA", category: "Salud" },
