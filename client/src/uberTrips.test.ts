@@ -2,13 +2,28 @@ import { describe, it, expect } from "vitest";
 import { addMonths } from "./isoDate.js";
 import { statement } from "./testing/vencimientosFixtures.js";
 import { uberMonth, uberTx } from "./testing/uberFixtures.js";
-import { defaultUberMonth, uberSelectedMonth, isUberName, uberBarWindow, uberCompleteRange, uberMonths, uberMovements } from "./uberTrips.js";
+import {
+  UBER_TRANSACTIONS_QUERY, defaultUberMonth, uberSelectedMonth, isRideName, uberBarWindow, uberCompleteRange, uberMonths, uberMovements,
+} from "./uberTrips.js";
 
-describe("isUberName", () => {
-  it.each(["UBER", "UBER *TRIP", "DLO*UBER", "uber trip", "UBER *TRIP HELP.UBER.COM"])("%s es Uber", (name) => expect(isUberName(name)).toBe(true));
+describe("isRideName", () => {
+  it.each(["UBER", "UBER *TRIP", "DLO*UBER", "uber trip", "UBER *TRIP HELP.UBER.COM"])("%s es Uber", (name) => expect(isRideName(name)).toBe(true));
+
+  it.each(["DIDI", "DiDi", "DLO*DIDI", "PAYU*AR*DIDI"])("%s es Didi", (name) => expect(isRideName(name)).toBe(true));
+
+  it.each(["CABIFY", "CABIFY AR 1234ABCD", "cabify ar 5678efgh"])("%s es Cabify", (name) => expect(isRideName(name)).toBe(true));
 
   it.each(["UBER EATS", "UBER *EATS", "UBER ONE", "UBER CASH", "TUBERIAS DEL SUR", "SUBERO", "UBER *EATS HELP.UBER.COM", "UBER *ONE HELP.UBER.COM"])("%s no es un viaje", (name) =>
-    expect(isUberName(name)).toBe(false));
+    expect(isRideName(name)).toBe(false));
+
+  it.each(["DIDI FOOD", "DLO*DIDI FOOD", "MEDIDINA", "CABIFYX"])("%s no es un viaje", (name) =>
+    expect(isRideName(name)).toBe(false));
+});
+
+describe("UBER_TRANSACTIONS_QUERY", () => {
+  it("busca las tres apps en pesos", () => {
+    expect(UBER_TRANSACTIONS_QUERY).toEqual({ search: ["uber", "didi", "cabify"], currency: "ARS" });
+  });
 });
 
 describe("uberMovements", () => {
@@ -16,6 +31,8 @@ describe("uberMovements", () => {
     const txs = [
       uberTx({ id: "b", date: "2026-09-15", amount: 5_000 }),
       uberTx({ id: "a", date: "2026-09-02", amount: 8_000, merchant: "UBER *TRIP" }),
+      uberTx({ id: "didi", date: "2026-09-08", amount: 6_000, merchant: "DIDI" }),
+      uberTx({ id: "cabify", date: "2026-09-09", amount: 4_000, merchant: "CABIFY AR 1234ABCD" }),
       uberTx({ id: "eats", date: "2026-09-03", amount: 9_000, merchant: "UBER EATS" }),
       uberTx({ id: "tub", date: "2026-09-04", amount: 7_000, merchant: "TUBERIAS DEL SUR" }),
       uberTx({ id: "usd", date: "2026-09-05", amount: 20, currency: "USD" }),
@@ -24,6 +41,8 @@ describe("uberMovements", () => {
     ];
     expect(uberMovements(txs).map(({ id, isRefund, month }) => ({ id, isRefund, month }))).toEqual([
       { id: "a", isRefund: false, month: "2026-09" },
+      { id: "didi", isRefund: false, month: "2026-09" },
+      { id: "cabify", isRefund: false, month: "2026-09" },
       { id: "b", isRefund: false, month: "2026-09" },
       { id: "dev", isRefund: true, month: "2026-09" },
     ]);

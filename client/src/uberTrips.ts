@@ -2,12 +2,21 @@ import type { Issuer, StatementDTO, TransactionDTO } from "@ledgerly/shared";
 import { addMonths, monthOf } from "./isoDate.js";
 import { completeMonthRange, type MonthRange } from "./statementCoverage.js";
 
+interface RideApp {
+  word: string;
+  nonTripWords: ReadonlySet<string>;
+}
+
+const RIDE_APPS: RideApp[] = [
+  { word: "UBER", nonTripWords: new Set(["EATS", "ONE", "CASH"]) },
+  { word: "DIDI", nonTripWords: new Set(["FOOD"]) },
+  { word: "CABIFY", nonTripWords: new Set() },
+];
+
 export const UBER_CARD_WINDOW_MONTHS = 3;
 export const UBER_BAR_MONTHS = 12;
-export const UBER_TRANSACTIONS_QUERY = { search: "uber", currency: "ARS" } as const;
+export const UBER_TRANSACTIONS_QUERY = { search: RIDE_APPS.map(({ word }) => word.toLowerCase()), currency: "ARS" as const };
 
-const UBER_WORD = "UBER";
-const NON_TRIP_WORDS = new Set(["EATS", "ONE", "CASH"]);
 const NAME_SEPARATORS = /[^A-Z0-9]+/;
 
 export interface UberMovement {
@@ -36,10 +45,12 @@ export interface UberBar extends UberMonth {
   tone: UberBarTone;
 }
 
-export const isUberName = (merchant: string): boolean => {
+const isAppTrip = (words: string[], { word: appWord, nonTripWords }: RideApp): boolean =>
+  words.includes(appWord) && !words.some((word, index) => word === appWord && nonTripWords.has(words[index + 1] ?? ""));
+
+export const isRideName = (merchant: string): boolean => {
   const words = merchant.toUpperCase().split(NAME_SEPARATORS).filter((word) => word !== "");
-  const nonTrip = words.some((word, index) => word === UBER_WORD && NON_TRIP_WORDS.has(words[index + 1] ?? ""));
-  return words.includes(UBER_WORD) && !nonTrip;
+  return RIDE_APPS.some((app) => isAppTrip(words, app));
 };
 
 const isTrip = ({ direction, type }: TransactionDTO): boolean => direction === "debit" && type === "purchase";
@@ -62,7 +73,7 @@ const byDateThenId = (a: UberMovement, b: UberMovement): number => a.date.locale
 
 export const uberMovements = (transactions: TransactionDTO[]): UberMovement[] =>
   transactions
-    .filter((transaction) => transaction.currency === "ARS" && isUberName(transaction.merchant))
+    .filter((transaction) => transaction.currency === "ARS" && isRideName(transaction.merchant))
     .filter((transaction) => isTrip(transaction) || isRefund(transaction))
     .map(toMovement)
     .sort(byDateThenId);

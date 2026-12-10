@@ -5,9 +5,9 @@ import { UberTripsList } from "../components/UberTripsList.js";
 import { UberMonthlyChart } from "../components/charts/UberMonthlyChart.js";
 import { useUberPage } from "./useUberPage.js";
 
-const INTRO = "Cuánto gastás en Uber por mes y en qué resumen se cobra cada viaje.";
+const INTRO = "Cuánto gastás en Uber, Didi y Cabify por mes y en qué resumen se cobra cada viaje.";
 const ERROR = "No pudimos cargar los viajes.";
-const EMPTY = "Todavía no hay viajes de Uber en los resúmenes importados.";
+const EMPTY = "Todavía no hay viajes de Uber, Didi ni Cabify en los resúmenes importados.";
 
 const Intro = () => <Typography color="text.secondary" sx={{ mb: 3 }}>{INTRO}</Typography>;
 
