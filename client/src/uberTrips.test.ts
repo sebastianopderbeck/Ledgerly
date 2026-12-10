@@ -7,7 +7,8 @@ import {
 } from "./uberTrips.js";
 
 describe("isRideName", () => {
-  it.each(["UBER", "UBER *TRIP", "DLO*UBER", "uber trip", "UBER *TRIP HELP.UBER.COM"])("%s es Uber", (name) => expect(isRideName(name)).toBe(true));
+  it.each(["UBER", "UBER *TRIP", "DLO*UBER", "uber trip", "UBER *TRIP HELP.UBER.COM", "UBR* PENDING.UBER.COM", "DLO*UBR PENDING"])("%s es Uber", (name) =>
+    expect(isRideName(name)).toBe(true));
 
   it.each(["DIDI", "DiDi", "DLO*DIDI", "PAYU*AR*DIDI"])("%s es Didi", (name) => expect(isRideName(name)).toBe(true));
 
@@ -16,13 +17,13 @@ describe("isRideName", () => {
   it.each(["UBER EATS", "UBER *EATS", "UBER ONE", "UBER CASH", "TUBERIAS DEL SUR", "SUBERO", "UBER *EATS HELP.UBER.COM", "UBER *ONE HELP.UBER.COM"])("%s no es un viaje", (name) =>
     expect(isRideName(name)).toBe(false));
 
-  it.each(["DIDI FOOD", "DLO*DIDI FOOD", "MEDIDINA", "CABIFYX"])("%s no es un viaje", (name) =>
+  it.each(["DIDI FOOD", "DLO*DIDI FOOD", "MEDIDINA", "CABIFYX", "SUBRAYADO"])("%s no es un viaje", (name) =>
     expect(isRideName(name)).toBe(false));
 });
 
 describe("UBER_TRANSACTIONS_QUERY", () => {
   it("busca las tres apps en pesos", () => {
-    expect(UBER_TRANSACTIONS_QUERY).toEqual({ search: ["uber", "didi", "cabify"], currency: "ARS" });
+    expect(UBER_TRANSACTIONS_QUERY).toEqual({ search: ["uber", "ubr", "didi", "cabify"], currency: "ARS" });
   });
 });
 

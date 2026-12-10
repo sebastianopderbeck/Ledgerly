@@ -79,7 +79,7 @@ describe("UberPage", () => {
     renderWithProviders(<UberPage />, { route: "/uber" });
     await screen.findByText("Viajes de septiembre");
     const url = fetchMock.mock.calls.map(([called]) => String(called)).find((called) => called.includes("/transactions")) ?? "";
-    expect(url).toContain("search=uber&search=didi&search=cabify");
+    expect(url).toContain("search=uber&search=ubr&search=didi&search=cabify");
     expect(url).toContain("currency=ARS");
     expect(url).not.toContain("pageSize");
   });

@@ -9,6 +9,7 @@ interface RideApp {
 
 const RIDE_APPS: RideApp[] = [
   { word: "UBER", nonTripWords: new Set(["EATS", "ONE", "CASH"]) },
+  { word: "UBR", nonTripWords: new Set() },
   { word: "DIDI", nonTripWords: new Set(["FOOD"]) },
   { word: "CABIFY", nonTripWords: new Set() },
 ];
