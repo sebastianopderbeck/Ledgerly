@@ -5,9 +5,9 @@ import { uberMonth, uberTx } from "./testing/uberFixtures.js";
 import { defaultUberMonth, isUberName, uberBarWindow, uberCompleteRange, uberMonths, uberMovements } from "./uberTrips.js";
 
 describe("isUberName", () => {
-  it.each(["UBER", "UBER *TRIP", "DLO*UBER", "uber trip"])("%s es Uber", (name) => expect(isUberName(name)).toBe(true));
+  it.each(["UBER", "UBER *TRIP", "DLO*UBER", "uber trip", "UBER *TRIP HELP.UBER.COM"])("%s es Uber", (name) => expect(isUberName(name)).toBe(true));
 
-  it.each(["UBER EATS", "UBER *EATS", "UBER ONE", "UBER CASH", "TUBERIAS DEL SUR", "SUBERO"])("%s no es un viaje", (name) =>
+  it.each(["UBER EATS", "UBER *EATS", "UBER ONE", "UBER CASH", "TUBERIAS DEL SUR", "SUBERO", "UBER *EATS HELP.UBER.COM", "UBER *ONE HELP.UBER.COM"])("%s no es un viaje", (name) =>
     expect(isUberName(name)).toBe(false));
 });
 
@@ -86,8 +86,11 @@ describe("uberMonths", () => {
     expect(months.every(({ partial }) => partial)).toBe(true);
   });
 
-  it("si la cobertura empieza después del último viaje no hay meses", () => {
-    expect(uberMonths(movements, { desde: "2026-10", hasta: "2026-10" })).toEqual([]);
+  it("si la cobertura empieza después del último viaje, los meses se ven como parciales", () => {
+    const months = uberMonths(movements, { desde: "2026-10", hasta: "2026-10" });
+    expect(months[0].month).toBe("2026-05");
+    expect(months.at(-1)?.month).toBe("2026-09");
+    expect(months.every(({ partial }) => partial)).toBe(true);
   });
 });
 
@@ -110,6 +113,19 @@ describe("uberBarWindow", () => {
     expect(bars.find(({ month }) => month === "2026-09")?.tone).toBe("selected");
     expect(bars.at(-1)?.tone).toBe("partial");
     expect(bars[0].tone).toBe("normal");
+  });
+
+  it("elegir un mes dentro de la ventana no la mueve", () => {
+    const long = Array.from({ length: 30 }, (_, index) => uberMonth(addMonths("2024-06", index), 1_000));
+    const bars = uberBarWindow(long, long[2].month, long[10].month);
+    expect(bars.map(({ month }) => month)).toEqual(long.slice(0, 11).map(({ month }) => month));
+    expect(bars[2].tone).toBe("selected");
+  });
+
+  it("elegir un mes fuera de la ventana la vuelve a armar", () => {
+    const long = Array.from({ length: 30 }, (_, index) => uberMonth(addMonths("2024-06", index), 1_000));
+    const bars = uberBarWindow(long, long[25].month, long[10].month);
+    expect(bars.map(({ month }) => month)).toEqual(long.slice(18).map(({ month }) => month));
   });
 
   it("si el elegido es más viejo, la ventana termina en él", () => {

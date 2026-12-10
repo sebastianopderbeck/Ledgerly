@@ -4,6 +4,7 @@ import { completeMonthRange, type MonthRange } from "./statementCoverage.js";
 
 export const UBER_CARD_WINDOW_MONTHS = 3;
 export const UBER_BAR_MONTHS = 12;
+export const UBER_TRANSACTIONS_QUERY = { search: "uber", currency: "ARS" } as const;
 
 const UBER_WORD = "UBER";
 const NON_TRIP_WORDS = new Set(["EATS", "ONE", "CASH"]);
@@ -37,7 +38,8 @@ export interface UberBar extends UberMonth {
 
 export const isUberName = (merchant: string): boolean => {
   const words = merchant.toUpperCase().split(NAME_SEPARATORS).filter((word) => word !== "");
-  return words.some((word, index) => word === UBER_WORD && !NON_TRIP_WORDS.has(words[index + 1] ?? ""));
+  const nonTrip = words.some((word, index) => word === UBER_WORD && NON_TRIP_WORDS.has(words[index + 1] ?? ""));
+  return words.includes(UBER_WORD) && !nonTrip;
 };
 
 const isTrip = ({ direction, type }: TransactionDTO): boolean => direction === "debit" && type === "purchase";
@@ -92,9 +94,10 @@ const monthTotals = (month: string, movements: UberMovement[], partial: boolean)
 
 export const uberMonths = (movements: UberMovement[], range: MonthRange | null): UberMonth[] => {
   if (movements.length === 0) return [];
-  const desde = range?.desde ?? movements[0].month;
   const hasta = latestMonth(movements);
-  return monthsBetween(desde, hasta).map((month) => monthTotals(month, movements, range === null || month > range.hasta));
+  const coverage = range !== null && range.desde <= hasta ? range : null;
+  const desde = coverage?.desde ?? movements[0].month;
+  return monthsBetween(desde, hasta).map((month) => monthTotals(month, movements, coverage === null || month > coverage.hasta));
 };
 
 export const defaultUberMonth = (months: UberMonth[]): string | null =>
@@ -105,8 +108,20 @@ const toneOf = (month: UberMonth, selected: string): UberBarTone => {
   return month.partial ? "partial" : "normal";
 };
 
-export const uberBarWindow = (months: UberMonth[], selected: string): UberBar[] => {
+const windowEnding = (months: UberMonth[], end: number): UberMonth[] => months.slice(Math.max(0, end - UBER_BAR_MONTHS), end);
+
+const anchoredWindow = (months: UberMonth[], selected: string, anchor: string | null): UberMonth[] | null => {
+  const anchorIndex = anchor === null ? -1 : months.findIndex(({ month }) => month === anchor);
+  if (anchorIndex < 0) return null;
+  const window = windowEnding(months, anchorIndex + 1);
+  return window.some(({ month }) => month === selected) ? window : null;
+};
+
+const defaultWindow = (months: UberMonth[], selected: string): UberMonth[] => {
   const index = months.findIndex(({ month }) => month === selected);
   const end = index >= 0 && index < months.length - UBER_BAR_MONTHS ? index + 1 : months.length;
-  return months.slice(Math.max(0, end - UBER_BAR_MONTHS), end).map((month) => ({ ...month, tone: toneOf(month, selected) }));
+  return windowEnding(months, end);
 };
+
+export const uberBarWindow = (months: UberMonth[], selected: string, anchor: string | null = null): UberBar[] =>
+  (anchoredWindow(months, selected, anchor) ?? defaultWindow(months, selected)).map((month) => ({ ...month, tone: toneOf(month, selected) }));
