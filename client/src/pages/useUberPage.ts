@@ -3,7 +3,7 @@ import type { StatementDTO, TransactionDTO } from "@ledgerly/shared";
 import { useStatements, useTransactions } from "../api/hooks.js";
 import { uberMonthView, type UberMonthView } from "../uberMonthView.js";
 import {
-  UBER_TRANSACTIONS_QUERY, defaultUberMonth, uberBarWindow, uberCompleteRange, uberMonths, uberMovements, type UberBar,
+  UBER_TRANSACTIONS_QUERY, uberBarWindow, uberCompleteRange, uberMonths, uberMovements, uberSelectedMonth, type UberBar,
 } from "../uberTrips.js";
 
 export interface UberPageState {
@@ -28,7 +28,7 @@ export const useUberPage = (): UberPageState => {
 
   const movements = useMemo(() => uberMovements(transactions), [transactions]);
   const months = useMemo(() => uberMonths(movements, uberCompleteRange(movements, statements)), [movements, statements]);
-  const selected = chosenMonth ?? defaultUberMonth(months);
+  const selected = uberSelectedMonth(months, chosenMonth);
 
   const monthView = useMemo(
     () => (selected === null ? null : uberMonthView({ months, movements, statements, selected })),

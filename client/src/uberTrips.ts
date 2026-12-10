@@ -104,6 +104,9 @@ export const uberMonths = (movements: UberMovement[], range: MonthRange | null):
 export const defaultUberMonth = (months: UberMonth[]): string | null =>
   months.filter(({ partial }) => !partial).at(-1)?.month ?? months.at(-1)?.month ?? null;
 
+export const uberSelectedMonth = (months: UberMonth[], chosen: string | null): string | null =>
+  (months.some(({ month }) => month === chosen) ? chosen : defaultUberMonth(months));
+
 const toneOf = (month: UberMonth, selected: string): UberBarTone => {
   if (month.month === selected) return "selected";
   return month.partial ? "partial" : "normal";

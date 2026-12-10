@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { addMonths } from "./isoDate.js";
 import { statement } from "./testing/vencimientosFixtures.js";
 import { uberMonth, uberTx } from "./testing/uberFixtures.js";
-import { defaultUberMonth, isUberName, uberBarWindow, uberCompleteRange, uberMonths, uberMovements } from "./uberTrips.js";
+import { defaultUberMonth, uberSelectedMonth, isUberName, uberBarWindow, uberCompleteRange, uberMonths, uberMovements } from "./uberTrips.js";
 
 describe("isUberName", () => {
   it.each(["UBER", "UBER *TRIP", "DLO*UBER", "uber trip", "UBER *TRIP HELP.UBER.COM"])("%s es Uber", (name) => expect(isUberName(name)).toBe(true));
@@ -107,6 +107,16 @@ describe("defaultUberMonth", () => {
     expect(defaultUberMonth([uberMonth("2026-08", 1, { partial: true }), uberMonth("2026-09", 1, { partial: true })])).toBe("2026-09"));
 
   it("sin meses no hay mes", () => expect(defaultUberMonth([])).toBeNull());
+});
+
+describe("uberSelectedMonth", () => {
+  const months = [uberMonth("2026-08", 1), uberMonth("2026-09", 1), uberMonth("2026-10", 1, { partial: true })];
+
+  it("respeta el mes elegido si se puede navegar", () => expect(uberSelectedMonth(months, "2026-10")).toBe("2026-10"));
+
+  it("si el mes elegido ya no está, vuelve al mes de entrada", () => expect(uberSelectedMonth(months, "2026-05")).toBe("2026-09"));
+
+  it("sin mes elegido entra en el de siempre", () => expect(uberSelectedMonth(months, null)).toBe("2026-09"));
 });
 
 describe("uberBarWindow", () => {
