@@ -5,6 +5,7 @@ import {
   daysBetween,
   formatDayMonth,
   formatDayOfMonthLong,
+  formatMonthName,
   formatMonthYear,
   formatWeekdayShort,
   lastDayOfMonth,
@@ -78,6 +79,11 @@ describe("formatos", () => {
   it("formatDayOfMonthLong da el día y el mes en palabras", () => {
     expect(formatDayOfMonthLong("2026-10-12")).toBe("12 de octubre");
     expect(formatDayOfMonthLong("2026-12-31")).toBe("31 de diciembre");
+  });
+
+  it("formatMonthName da solo el nombre del mes en minúscula", () => {
+    expect(formatMonthName("2026-09")).toBe("septiembre");
+    expect(formatMonthName("2026-01-15")).toBe("enero");
   });
 
   it("formatMonthYear da el mes en minúscula y el año", () => {

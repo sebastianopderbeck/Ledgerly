@@ -60,7 +60,9 @@ export const formatDayOfMonthLong = (fecha: string): string => {
   return `${day} de ${MONTH_NAMES[month - 1]}`;
 };
 
-export const formatMonthYear = (mes: string): string => {
-  const [year, month] = partsOf(mes.slice(0, 7));
-  return `${MONTH_NAMES[month - 1]} ${year}`;
+export const formatMonthName = (mes: string): string => {
+  const [, month] = partsOf(mes.slice(0, 7));
+  return MONTH_NAMES[month - 1];
 };
+
+export const formatMonthYear = (mes: string): string => `${formatMonthName(mes)} ${mes.slice(0, 4)}`;

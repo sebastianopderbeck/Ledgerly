@@ -13,7 +13,7 @@ describe("secciones del menú", () => {
   it("cada sección tiene sus solapas en orden", () => {
     expect(Object.fromEntries(ALL_SECTIONS.map((section) => [section.label, tabLabels(section)]))).toEqual({
       Inicio: ["Dashboard"],
-      Gastos: ["Movimientos", "Suscripciones", "Servicios", "Vencimientos"],
+      Gastos: ["Movimientos", "Suscripciones", "Servicios", "Uber", "Vencimientos"],
       Ingresos: ["Sueldo", "Flujo"],
       Deudas: ["Créditos", "Auto"],
       Patrimonio: ["Patrimonio", "Inversiones", "Trading", "Contexto"],
@@ -23,8 +23,8 @@ describe("secciones del menú", () => {
 
   it("cada ruta está en una sola sección y las ids no se repiten", () => {
     const routes = ALL_SECTIONS.flatMap(({ tabs }) => tabs.map(({ to }) => to));
-    expect(routes).toHaveLength(15);
-    expect(new Set(routes).size).toBe(15);
+    expect(routes).toHaveLength(16);
+    expect(new Set(routes).size).toBe(16);
     expect(new Set(ALL_SECTIONS.map(({ id }) => id)).size).toBe(ALL_SECTIONS.length);
   });
 

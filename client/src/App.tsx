@@ -22,6 +22,7 @@ import { CashFlowPage } from "./pages/CashFlowPage.js";
 import { BudgetsPage } from "./pages/BudgetsPage.js";
 import { SubscriptionsPage } from "./pages/SubscriptionsPage.js";
 import { FixedServicesPage } from "./pages/FixedServicesPage.js";
+import { UberPage } from "./pages/UberPage.js";
 import { NetWorthPage } from "./pages/NetWorthPage.js";
 import { InvestmentsPage } from "./pages/InvestmentsPage.js";
 import { TradingPage } from "./pages/TradingPage.js";
@@ -50,6 +51,7 @@ const AnimatedRoutes = () => {
         <Route path="/transactions" element={<PageTransition><TransactionsPage /></PageTransition>} />
         <Route path="/suscripciones" element={<PageTransition><SubscriptionsPage /></PageTransition>} />
         <Route path="/servicios" element={<PageTransition><FixedServicesPage /></PageTransition>} />
+        <Route path="/uber" element={<PageTransition><UberPage /></PageTransition>} />
         <Route path="/installments" element={<PageTransition><InstallmentsPage /></PageTransition>} />
       </Routes>
     </AnimatePresence>
