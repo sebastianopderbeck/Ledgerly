@@ -80,6 +80,11 @@ describe("uberMonths", () => {
     ]);
   });
 
+  it("si los resúmenes empiezan antes del primer viaje, arranca en el mes del primer viaje", () => {
+    const months = uberMonths(movements, { desde: "2026-03", hasta: "2026-08" });
+    expect(months[0]).toEqual({ month: "2026-05", total: 9_000, trips: 1, tripsAmount: 9_000, partial: false });
+  });
+
   it("sin ningún mes completo, todos los meses son parciales desde el primer viaje", () => {
     const months = uberMonths(movements, null);
     expect(months[0].month).toBe("2026-05");

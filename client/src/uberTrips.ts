@@ -96,7 +96,8 @@ export const uberMonths = (movements: UberMovement[], range: MonthRange | null):
   if (movements.length === 0) return [];
   const hasta = latestMonth(movements);
   const coverage = range !== null && range.desde <= hasta ? range : null;
-  const desde = coverage?.desde ?? movements[0].month;
+  const firstMonth = movements[0].month;
+  const desde = coverage === null || coverage.desde < firstMonth ? firstMonth : coverage.desde;
   return monthsBetween(desde, hasta).map((month) => monthTotals(month, movements, coverage === null || month > coverage.hasta));
 };
 

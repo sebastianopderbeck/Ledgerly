@@ -31,6 +31,10 @@ const movements = uberMovements([
 const view = (selected: string, list: UberMonth[] = months) => uberMonthView({ months: list, movements, statements, selected });
 
 describe("uberMonthView", () => {
+  it("si hubo viajes antes del primer mes que se muestra no dice que es el primero", () => {
+    expect(view("2026-10", [uberMonth("2026-10", 6_000)]).kpis.totalSub).toBe("sin mes anterior para comparar");
+  });
+
   it("un mes completo compara contra el anterior y contra el promedio", () => {
     expect(view("2026-09").kpis).toEqual({
       monthLabel: "Septiembre",

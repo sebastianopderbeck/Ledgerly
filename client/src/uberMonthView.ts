@@ -71,9 +71,12 @@ const formatFullDate = (fecha: string): string => {
 const dayLabelOf = (fecha: string): string =>
   `${capitalize(formatWeekdayShort(fecha))} ${Number(fecha.slice(8, 10))} ${formatMonthYear(fecha).slice(0, 3)}`;
 
-const totalSubOf = (current: UberMonth, previous: UberMonth | undefined): string => {
+const firstMonthSub = (current: UberMonth, hasEarlierTrips: boolean): string =>
+  (hasEarlierTrips || current.trips === 0 ? "sin mes anterior para comparar" : "primer mes con viajes");
+
+const totalSubOf = (current: UberMonth, previous: UberMonth | undefined, hasEarlierTrips: boolean): string => {
   if (current.partial) return "parcial";
-  if (previous === undefined) return "primer mes con viajes";
+  if (previous === undefined) return firstMonthSub(current, hasEarlierTrips);
   const name = monthName(previous.month);
   if (previous.total <= 0) return previous.trips === 0 ? `sin viajes en ${name}` : `sin gasto en ${name}`;
   const change = percentChange(current.total, previous.total);
@@ -107,13 +110,14 @@ const baselineSubOf = (current: UberMonth, baseline: Baseline | null): string =>
 const tripsSubOf = ({ trips, tripsAmount }: UberMonth): string =>
   (trips === 0 ? "sin viajes" : `${formatMoney(tripsAmount / trips, "ARS")} por viaje`);
 
-const kpisOf = (months: UberMonth[], before: UberMonth[], current: UberMonth): UberKpis => {
+const kpisOf = (months: UberMonth[], before: UberMonth[], current: UberMonth, movements: UberMovement[]): UberKpis => {
   const baseline = baselineOf(before);
+  const hasEarlierTrips = movements.some(({ month, isRefund }) => !isRefund && month < current.month);
   const year = months.filter(({ month }) => month.slice(0, 4) === current.month.slice(0, 4) && month <= current.month);
   return {
     monthLabel: monthTitle(current.month),
     total: current.total,
-    totalSub: totalSubOf(current, before.at(-1)),
+    totalSub: totalSubOf(current, before.at(-1), hasEarlierTrips),
     baselineLabel: baselineLabelOf(baseline),
     baseline: baseline?.average ?? null,
     baselineSub: baselineSubOf(current, baseline),
@@ -173,7 +177,7 @@ export const uberMonthView = ({ months, movements, statements, selected }: UberM
   return {
     month: selected,
     partial: current.partial,
-    kpis: kpisOf(months, index >= 0 ? months.slice(0, index) : [], current),
+    kpis: kpisOf(months, index >= 0 ? months.slice(0, index) : [], current, movements),
     listTitle: `Viajes de ${monthName(selected)}`,
     listCount: uberTripsLabel(current.trips),
     groups: groupsOf(movements, statements, selected),
