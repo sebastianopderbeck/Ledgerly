@@ -109,6 +109,19 @@ describe("uberMonthView", () => {
     expect(view("2026-08", list).kpis.totalSub).toBe("▲ 25% vs julio");
   });
 
+  it("después de un mes con solo devoluciones no da vuelta la comparación", () => {
+    const list = [uberMonth("2026-08", -3_000, { trips: 0, tripsAmount: 0 }), uberMonth("2026-09", 6_000)];
+    expect(view("2026-09", list).kpis).toMatchObject({
+      totalSub: "sin viajes en agosto",
+      baselineSub: "sin gasto en los meses anteriores",
+    });
+  });
+
+  it("después de un mes con más devoluciones que viajes no da vuelta la comparación", () => {
+    const list = [uberMonth("2026-08", -1_000, { trips: 1, tripsAmount: 2_000 }), uberMonth("2026-09", 6_000)];
+    expect(view("2026-09", list).kpis.totalSub).toBe("sin gasto en agosto");
+  });
+
   it("enero compara contra diciembre y el año vuelve a empezar", () => {
     const list = [uberMonth("2026-11", 10_000), uberMonth("2026-12", 20_000), uberMonth("2027-01", 15_000)];
     expect(view("2027-01", list).kpis).toMatchObject({ totalSub: "▼ 25% vs diciembre", yearTotal: 15_000, yearSub: "1 viaje" });

@@ -75,7 +75,7 @@ const totalSubOf = (current: UberMonth, previous: UberMonth | undefined): string
   if (current.partial) return "parcial";
   if (previous === undefined) return "primer mes con viajes";
   const name = monthName(previous.month);
-  if (previous.total === 0) return `sin viajes en ${name}`;
+  if (previous.total <= 0) return previous.trips === 0 ? `sin viajes en ${name}` : `sin gasto en ${name}`;
   const change = percentChange(current.total, previous.total);
   if (change > 0) return `▲ ${change}% vs ${name}`;
   if (change < 0) return `▼ ${Math.abs(change)}% vs ${name}`;
@@ -96,7 +96,7 @@ const baselineLabelOf = (baseline: Baseline | null): string => {
 const baselineSubOf = (current: UberMonth, baseline: Baseline | null): string => {
   if (baseline === null) return "sin meses anteriores para comparar";
   if (current.partial) return "meses completos anteriores";
-  if (baseline.average === 0) return "sin gasto en los meses anteriores";
+  if (baseline.average <= 0) return "sin gasto en los meses anteriores";
   const name = monthName(current.month);
   const change = percentChange(current.total, baseline.average);
   if (change > 0) return `${name} ${change}% arriba`;
