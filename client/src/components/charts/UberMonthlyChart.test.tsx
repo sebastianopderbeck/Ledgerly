@@ -23,6 +23,9 @@ vi.mock("@nivo/bar", () => ({
   ResponsiveBar: ({ data, colors, onClick, axisBottom }: StubBarProps) => (
     <>
       <span data-testid="ticks">{JSON.stringify(axisBottom?.tickValues ?? null)}</span>
+      <svg>
+        <rect data-testid="bar-rect" />
+      </svg>
       {data.map((row) => (
         <button key={row.month} type="button" data-color={colors({ data: row })} onClick={() => onClick({ indexValue: row.month })}>
           {row.month}
@@ -67,6 +70,11 @@ describe("UberMonthlyChart", () => {
     const ticks: unknown = JSON.parse(screen.getByTestId("ticks").textContent ?? "null");
     expect(Array.isArray(ticks) && ticks.length <= 6).toBe(true);
     emulateDesktop();
+  });
+
+  it("las barras muestran la mano al pasar el mouse porque se pueden tocar", () => {
+    renderWithProviders(<UberMonthlyChart bars={bars} onSelect={vi.fn()} />);
+    expect(getComputedStyle(screen.getByTestId("bar-rect")).cursor).toBe("pointer");
   });
 
   it("lleva el título Por mes", () => {

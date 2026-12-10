@@ -47,7 +47,7 @@ export const UberMonthlyChart = ({ bars, onSelect }: UberMonthlyChartProps) => {
 
   return (
     <ChartCard title="Por mes">
-      <Box sx={{ height: 240 }}>
+      <Box sx={{ height: 240, "& svg rect": { cursor: "pointer" } }}>
         <ResponsiveBar
           data={rows}
           theme={nivoTheme(theme)}
