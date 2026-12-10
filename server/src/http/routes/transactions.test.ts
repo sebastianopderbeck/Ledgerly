@@ -62,6 +62,19 @@ describe("GET /api/transactions", () => {
     expect(res.body.total).toBe(1);
     expect(res.body.items[0].merchant).toBe("MERCADOLIBRE");
   });
+  it("busca varios comercios a la vez (repetido)", async () => {
+    const base = await StatementModel.findOne({ userId: auth.userId });
+    await TransactionModel.create({
+      userId: auth.userId,
+      statementId: base!._id, issuer: "icbc", cardLabel: "ICBC", date: new Date("2026-05-07"),
+      descriptionRaw: "CABIFY AR 1234ABCD", merchant: "CABIFY AR 1234ABCD", category: "Transporte", categorySource: "rule",
+      amount: 300, currency: "ARS", direction: "debit", type: "purchase", isInstallment: false,
+      installmentCurrent: null, installmentTotal: null, comprobante: "4", fingerprint: "f6",
+    });
+    const res = await auth.api.get("/api/transactions?search=mercado&search=cabify");
+    const merchants = res.body.items.map((t: { merchant: string }) => t.merchant).sort();
+    expect(merchants).toEqual(["CABIFY AR 1234ABCD", "MERCADOLIBRE"]);
+  });
   it("busca los caracteres especiales tal cual y no como expresión regular", async () => {
     const base = await StatementModel.findOne({ userId: auth.userId });
     const shared = {

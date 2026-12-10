@@ -8,18 +8,21 @@ import { parseYears, yearDateRanges } from "../yearFilter.js";
 
 const escapeRegex = (text: string): string => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
+const stringList = (value: unknown): string[] =>
+  Array.isArray(value) ? value.filter((item): item is string => typeof item === "string")
+    : typeof value === "string" ? [value] : [];
+
 function buildFilter(q: Record<string, unknown>, userId: Types.ObjectId): FilterQuery<TransactionDoc> {
   const filter: FilterQuery<TransactionDoc> = { userId };
   if (typeof q.currency === "string") filter.currency = q.currency;
   if (typeof q.issuer === "string") filter.issuer = q.issuer;
   if (typeof q.cardLabel === "string") filter.cardLabel = q.cardLabel;
-  const categories = Array.isArray(q.category)
-    ? q.category.filter((c): c is string => typeof c === "string")
-    : typeof q.category === "string" ? [q.category] : [];
+  const categories = stringList(q.category);
   if (categories.length) filter.category = { $in: categories };
   if (q.installment === "true") filter.isInstallment = true;
   else if (q.installment === "false") filter.isInstallment = false;
-  if (typeof q.search === "string") filter.merchant = { $regex: escapeRegex(q.search), $options: "i" };
+  const searches = stringList(q.search);
+  if (searches.length) filter.merchant = { $regex: searches.map(escapeRegex).join("|"), $options: "i" };
   if (typeof q.from === "string" || typeof q.to === "string") {
     filter.date = {};
     if (typeof q.from === "string") filter.date.$gte = new Date(q.from);
