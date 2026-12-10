@@ -57,11 +57,11 @@ const stubPillLayout = (): (() => void) => {
 };
 
 describe("SectionHeader", () => {
-  it("en Gastos muestra el título y las cuatro solapas en orden", () => {
+  it("en Gastos muestra el título y las cinco solapas en orden", () => {
     renderWithProviders(<SectionHeader section={sectionAt("/suscripciones")} />, { route: "/suscripciones" });
     expect(screen.getByRole("heading", { level: 4, name: "Gastos" })).toBeInTheDocument();
     expect(within(pills("Gastos")).getAllByRole("link").map((link) => link.textContent))
-      .toEqual(["Movimientos", "Suscripciones", "Servicios", "Vencimientos"]);
+      .toEqual(["Movimientos", "Suscripciones", "Servicios", "Uber", "Vencimientos"]);
   });
 
   it("marca la solapa de la ruta actual", () => {
@@ -84,7 +84,7 @@ describe("SectionHeader", () => {
     restoreLayout = stubPillLayout();
     renderWithProviders(<SectionHeader section={sectionAt("/vencimientos")} />, { route: "/vencimientos" });
     const strip = within(pills("Gastos")).getByRole("link", { name: "Vencimientos" }).parentElement;
-    expect(strip?.scrollLeft).toBe(280);
+    expect(strip?.scrollLeft).toBe(400);
     expect(scrollIntoView).not.toHaveBeenCalled();
   });
 

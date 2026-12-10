@@ -13,6 +13,7 @@ import EventNoteOutlinedIcon from "@mui/icons-material/EventNoteOutlined";
 import SavingsOutlinedIcon from "@mui/icons-material/SavingsOutlined";
 import AutorenewOutlinedIcon from "@mui/icons-material/AutorenewOutlined";
 import ElectricalServicesOutlinedIcon from "@mui/icons-material/ElectricalServicesOutlined";
+import LocalTaxiOutlinedIcon from "@mui/icons-material/LocalTaxiOutlined";
 import ShoppingBagOutlinedIcon from "@mui/icons-material/ShoppingBagOutlined";
 import StorageOutlinedIcon from "@mui/icons-material/StorageOutlined";
 import UploadFileOutlinedIcon from "@mui/icons-material/UploadFileOutlined";
@@ -45,6 +46,7 @@ export const NAV_SECTIONS: NavSection[] = [
       { to: "/transactions", label: "Movimientos", icon: ReceiptLongOutlinedIcon },
       { to: "/suscripciones", label: "Suscripciones", icon: AutorenewOutlinedIcon },
       { to: "/servicios", label: "Servicios", icon: ElectricalServicesOutlinedIcon },
+      { to: "/uber", label: "Uber", icon: LocalTaxiOutlinedIcon },
       { to: "/vencimientos", label: "Vencimientos", icon: EventNoteOutlinedIcon },
     ],
   },
