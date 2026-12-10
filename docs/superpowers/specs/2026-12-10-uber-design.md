@@ -145,7 +145,7 @@ viajes de Uber en los resúmenes importados.». Son retornos tempranos antes del
 
 - Tope o presupuesto para Uber.
 - Ajuste por inflación.
-- Uber Eats, viajes en dólares y otros comercios.
+- Uber Eats, viajes en dólares y otros comercios (salvo Didi y Cabify, ver abajo).
 - Hora, origen o destino de los viajes.
 - Exportar o editar viajes desde esta página.
 
@@ -154,3 +154,16 @@ viajes de Uber en los resúmenes importados.». Son retornos tempranos antes del
 - Los montos de los tests son inventados: no usar números de la base real ni de los mockups.
 - La forma de los componentes, los textos chicos y los colores salen del tema y de los componentes que ya
   existen.
+
+## Cambio: Didi y Cabify
+
+La pestaña sigue llamándose «Uber», pero suma también los viajes de **Didi** y **Cabify**, todo junto y sin
+separar por app. En la lista, cada viaje muestra su comercio, así que se ve de qué app es.
+
+- **Qué es un viaje:** la misma regla de antes, con la palabra sola `UBER`, `DIDI` o `CABIFY` en el
+  `merchant`. Se excluyen los cargos que no son viajes según la palabra que sigue: `UBER EATS`, `UBER ONE`,
+  `UBER CASH` y `DIDI FOOD`. Las apps y sus exclusiones viven en `RIDE_APPS` (`client/src/uberTrips.ts`).
+- **Datos:** `GET /api/transactions` acepta `search` repetido y busca cualquiera de los comercios
+  («contiene», sin distinguir mayúsculas). La página pide `search=uber&search=didi&search=cabify` en un
+  solo pedido.
+- **Textos:** la introducción y el aviso sin viajes nombran las tres apps.
