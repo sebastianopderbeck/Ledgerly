@@ -4,6 +4,8 @@ Ledgerly is a personal finance app for tracking everyday expenses in Argentina. 
 
 Stack: Vite + React 18 + MUI on the client, Express + MongoDB (Mongoose) on the server, deployed on Vercel with MongoDB Atlas. The UI is in Spanish; Spanish labels and identifiers below are quoted verbatim with an English explanation.
 
+![Ledgerly dashboard with sample data](docs/screenshot.png)
+
 ## Features
 
 - **Card statements**: imports Visa Signature and ICBC statement PDFs (including ICBC's e-resumen layout). Extracts date, merchant, amount, currency (ARS and USD) and installments, skips transactions that were already imported, warns when the parsed purchases do not add up to the statement totals («La reconciliación no cuadra»), and categorizes each transaction with rules.
