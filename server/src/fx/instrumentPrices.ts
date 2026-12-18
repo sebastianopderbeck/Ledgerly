@@ -14,7 +14,7 @@ const DAY_MS = 86_400_000;
 const OPTIONS_TTL_MS = 10 * 60_000;
 const USDT = "USDT";
 
-type BymaSource = Exclude<InstrumentSource, "cripto">;
+export type BymaSource = Exclude<InstrumentSource, "cripto">;
 
 const BYMA_PATHS: Record<BymaSource, { historical: string; live: string }> = {
   bonos: { historical: "bonds", live: "arg_bonds" },
@@ -66,7 +66,7 @@ const getJson = async (url: string): Promise<unknown> => {
   return readJson(res, url);
 };
 
-const isBymaSource = (fuente: InstrumentSource): fuente is BymaSource => fuente !== "cripto";
+export const isBymaSource = (fuente: InstrumentSource): fuente is BymaSource => fuente !== "cripto";
 
 const isValidClose = (value: number): boolean => Number.isFinite(value) && value > 0;
 

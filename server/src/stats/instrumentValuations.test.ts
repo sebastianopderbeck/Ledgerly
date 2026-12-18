@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import type { InstrumentAsset } from "@ledgerly/shared";
-import { closeOn, instrumentValuations, needsMep, valuationDates } from "./instrumentValuations.js";
+import { closeOn, instrumentValuations, mergeCloses, needsMep, valuationDates } from "./instrumentValuations.js";
 import type { DailyClose } from "./instrumentValuations.js";
 
 const HOY = "2026-12-04";
@@ -45,6 +45,18 @@ describe("closeOn", () => {
     expect(closeOn(CIERRES, "2026-11-12")).toEqual({ fecha: "2026-11-10", cierre: 120 });
     expect(closeOn(CIERRES, "2026-11-20")).toBeNull();
     expect(closeOn(CIERRES, "2026-10-14")).toBeNull();
+  });
+});
+
+describe("mergeCloses", () => {
+  it("data912 gana en la misma fecha y los propios cubren el resto", () => {
+    expect(mergeCloses(
+      [{ fecha: "2026-12-01", cierre: 100 }, { fecha: "2026-12-03", cierre: 110 }],
+      [{ fecha: "2026-11-30", cierre: 90 }, { fecha: "2026-12-01", cierre: 999 }, { fecha: "2026-12-02", cierre: 105 }],
+    )).toEqual([
+      { fecha: "2026-11-30", cierre: 90 }, { fecha: "2026-12-01", cierre: 100 },
+      { fecha: "2026-12-02", cierre: 105 }, { fecha: "2026-12-03", cierre: 110 },
+    ]);
   });
 });
 

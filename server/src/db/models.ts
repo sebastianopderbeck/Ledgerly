@@ -168,6 +168,14 @@ const macroSeriesSchema = new Schema({
 });
 macroSeriesSchema.index({ serie: 1, fecha: 1 }, { unique: true });
 
+const instrumentCloseSchema = new Schema({
+  fuente: { type: String, required: true, enum: ["bonos", "acciones", "cedears"] },
+  ticker: { type: String, required: true },
+  fecha: { type: String, required: true },
+  cierre: { type: Number, required: true },
+});
+instrumentCloseSchema.index({ fuente: 1, ticker: 1, fecha: 1 }, { unique: true });
+
 const hiddenSubscriptionSchema = new Schema(
   { userId: userIdPath, key: { type: String, required: true } },
   { timestamps: { createdAt: "hiddenAt", updatedAt: false } },
@@ -355,6 +363,7 @@ export type AutoCouponDoc = InferSchemaType<typeof autoCouponSchema>;
 export type PayslipDoc = InferSchemaType<typeof payslipSchema>;
 export type InflationRateDoc = InferSchemaType<typeof inflationRateSchema>;
 export type MacroSeriesDoc = InferSchemaType<typeof macroSeriesSchema>;
+export type InstrumentCloseDoc = InferSchemaType<typeof instrumentCloseSchema>;
 export type HiddenSubscriptionDoc = InferSchemaType<typeof hiddenSubscriptionSchema>;
 export type ManualSubscriptionDoc = InferSchemaType<typeof manualSubscriptionSchema>;
 export type SubscriptionCadenceDoc = InferSchemaType<typeof subscriptionCadenceSchema>;
@@ -384,6 +393,8 @@ export const InflationRateModel: Model<InflationRateDoc> =
   mongoose.models.InflationRate ?? mongoose.model("InflationRate", inflationRateSchema);
 export const MacroSeriesModel: Model<MacroSeriesDoc> =
   mongoose.models.MacroSeries ?? mongoose.model("MacroSeries", macroSeriesSchema);
+export const InstrumentCloseModel: Model<InstrumentCloseDoc> =
+  mongoose.models.InstrumentClose ?? mongoose.model("InstrumentClose", instrumentCloseSchema);
 export const HiddenSubscriptionModel: Model<HiddenSubscriptionDoc> =
   mongoose.models.HiddenSubscription ?? mongoose.model("HiddenSubscription", hiddenSubscriptionSchema);
 export const ManualSubscriptionModel: Model<ManualSubscriptionDoc> =
