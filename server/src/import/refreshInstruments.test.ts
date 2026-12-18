@@ -7,9 +7,10 @@ vi.mock("../fx/instrumentPrices.js", async (importOriginal) => ({
 }));
 import { Types } from "mongoose";
 import { withDb } from "../testing/withDb.js";
-import { ManualAssetModel } from "../db/models.js";
+import { InstrumentCloseModel, ManualAssetModel } from "../db/models.js";
 import { toManualAssetDTO } from "../http/mappers.js";
 import { fetchInstrumentHistory, fetchLivePrices, PriceSourceError } from "../fx/instrumentPrices.js";
+import { readOwnCloses, saveOwnClose } from "../fx/ownCloses.js";
 import { createRegenerationContext, refreshInstrumentAssets, regenerateInstrumentAsset } from "./refreshInstruments.js";
 
 withDb();
@@ -27,6 +28,15 @@ const createAsset = (ticker: string, extra: object = {}, userId = USER_ID) =>
     userId, nombre: ticker, tipo: "inversion", moneda: "ARS", clase: "acciones",
     valuaciones: [{ fecha: "2026-09-01", monto: 1 }], instrumento: instrumento(ticker), ...extra,
   });
+
+const createTsm = (desde: string, userId = USER_ID) =>
+  ManualAssetModel.create({
+    userId, nombre: "TSM", tipo: "inversion", moneda: "ARS", clase: "acciones", valuaciones: [],
+    instrumento: { ticker: "TSM", fuente: "cedears", cantidadInicial: 10, desde, ultimoPrecio: null, pendiente: false },
+  });
+
+const savedValuations = async (id: Types.ObjectId, userId = USER_ID) =>
+  (await ManualAssetModel.findOne({ _id: id, userId }))?.valuaciones.map(({ fecha, monto }) => ({ fecha, monto }));
 
 const history = [{ fecha: "2026-09-01", cierre: 100 }, { fecha: "2026-09-29", cierre: 100 }, { fecha: "2026-10-02", cierre: 120 }];
 
@@ -95,6 +105,97 @@ describe("regenerateInstrumentAsset", () => {
 
     const saved = await ManualAssetModel.findOne({ _id: doc._id, userId: USER_ID });
     expect(toManualAssetDTO(saved!).instrumento?.ultimoPrecio).toEqual({ fecha: HOY, precio: 150 });
+  });
+});
+
+describe("regenerateInstrumentAsset con cierres propios", () => {
+  it("un ticker sin historial guarda el precio en vivo y se valúa con él, también sin live", async () => {
+    vi.mocked(fetchInstrumentHistory).mockResolvedValue([]);
+    vi.mocked(fetchLivePrices).mockResolvedValue(new Map([["TSM", 150]]));
+    const doc = await createTsm("2026-12-17");
+    const context = await createRegenerationContext({ hoy: "2026-12-17", live: false, now: new Date("2026-12-17T15:00:00Z") });
+
+    expect(await regenerateInstrumentAsset(doc, context, { markPending: true })).toBe(true);
+
+    const saved = await ManualAssetModel.findOne({ _id: doc._id, userId: USER_ID });
+    expect(await savedValuations(doc._id)).toEqual([{ fecha: "2026-12-17", monto: 1500 }]);
+    expect(toManualAssetDTO(saved!).instrumento?.ultimoPrecio).toEqual({ fecha: "2026-12-17", precio: 150 });
+    expect(saved?.instrumento?.pendiente).toBe(false);
+    expect(await readOwnCloses("cedears", "TSM")).toEqual([{ fecha: "2026-12-17", cierre: 150 }]);
+  });
+
+  it("una segunda captura de la misma fecha pisa la primera", async () => {
+    vi.mocked(fetchInstrumentHistory).mockResolvedValue([]);
+    const doc = await createTsm("2026-12-17");
+    vi.mocked(fetchLivePrices).mockResolvedValue(new Map([["TSM", 150]]));
+    await regenerateInstrumentAsset(
+      doc, await createRegenerationContext({ hoy: "2026-12-17", live: false, now: new Date("2026-12-17T15:00:00Z") }), { markPending: true },
+    );
+    vi.mocked(fetchLivePrices).mockResolvedValue(new Map([["TSM", 155]]));
+    await regenerateInstrumentAsset(
+      doc, await createRegenerationContext({ hoy: "2026-12-17", live: false, now: new Date("2026-12-17T20:00:00Z") }), { markPending: true },
+    );
+
+    expect(await readOwnCloses("cedears", "TSM")).toEqual([{ fecha: "2026-12-17", cierre: 155 }]);
+    expect(await savedValuations(doc._id)).toEqual([{ fecha: "2026-12-17", monto: 1550 }]);
+  });
+
+  it("con la lista en vivo caída valúa con los cierres ya guardados", async () => {
+    await saveOwnClose("cedears", "TSM", { fecha: "2026-12-16", cierre: 140 });
+    vi.mocked(fetchInstrumentHistory).mockResolvedValue([]);
+    vi.mocked(fetchLivePrices).mockRejectedValue(new PriceSourceError("caída"));
+    const doc = await createTsm("2026-12-16");
+    const context = await createRegenerationContext({ hoy: "2026-12-17", live: false, now: new Date("2026-12-17T10:00:00Z") });
+
+    expect(await regenerateInstrumentAsset(doc, context, { markPending: true })).toBe(true);
+    expect(await savedValuations(doc._id)).toEqual([
+      { fecha: "2026-12-16", monto: 1400 }, { fecha: "2026-12-17", monto: 1400 },
+    ]);
+  });
+
+  it("un activo con historia cuyo historial de data912 viene vacío no pierde valuaciones anteriores", async () => {
+    vi.mocked(fetchInstrumentHistory).mockResolvedValue([]);
+    vi.mocked(fetchLivePrices).mockResolvedValue(new Map([["GGAL", 150]]));
+    const doc = await createAsset("GGAL");
+    const context = await createRegenerationContext({ hoy: "2026-12-17", live: false, now: new Date("2026-12-17T10:00:00Z") });
+
+    expect(await regenerateInstrumentAsset(doc, context, { markPending: true })).toBe(false);
+    expect(await savedValuations(doc._id)).toEqual([{ fecha: "2026-09-01", monto: 1 }]);
+    expect((await ManualAssetModel.findOne({ _id: doc._id, userId: USER_ID }))?.instrumento?.pendiente).toBe(true);
+    expect(await InstrumentCloseModel.countDocuments()).toBe(0);
+  });
+
+  it("sin historial ni precio en vivo queda pendiente si se pide", async () => {
+    vi.mocked(fetchInstrumentHistory).mockResolvedValue([]);
+    vi.mocked(fetchLivePrices).mockResolvedValue(new Map());
+    const doc = await createTsm("2026-12-17");
+    const context = await createRegenerationContext({ hoy: "2026-12-17", live: false, now: new Date("2026-12-17T15:00:00Z") });
+
+    expect(await regenerateInstrumentAsset(doc, context, { markPending: true })).toBe(false);
+    expect((await ManualAssetModel.findOne({ _id: doc._id, userId: USER_ID }))?.instrumento?.pendiente).toBe(true);
+  });
+
+  it("un ticker con historial no escribe cierres propios", async () => {
+    vi.mocked(fetchInstrumentHistory).mockResolvedValue(history);
+    vi.mocked(fetchLivePrices).mockResolvedValue(new Map([["GGAL", 150]]));
+    const doc = await createAsset("GGAL");
+    const context = await createRegenerationContext({ hoy: HOY, live: false, now: new Date("2026-10-03T15:00:00Z") });
+
+    expect(await regenerateInstrumentAsset(doc, context, { markPending: true })).toBe(true);
+    expect(fetchLivePrices).not.toHaveBeenCalled();
+    expect(await InstrumentCloseModel.countDocuments()).toBe(0);
+  });
+
+  it("dos activos con el mismo ticker sin historial: una consulta en vivo y una fila", async () => {
+    vi.mocked(fetchInstrumentHistory).mockResolvedValue([]);
+    vi.mocked(fetchLivePrices).mockResolvedValue(new Map([["TSM", 150]]));
+    await createTsm("2026-12-17");
+    await createTsm("2026-12-17", OTHER_USER_ID);
+
+    expect(await refreshInstrumentAssets({}, { hoy: "2026-12-17", live: false, now: new Date("2026-12-17T15:00:00Z") }))
+      .toEqual({ updated: 2, failed: 0 });
+    expect(fetchLivePrices).toHaveBeenCalledTimes(1);
+    expect(await InstrumentCloseModel.countDocuments()).toBe(1);
   });
 });
 

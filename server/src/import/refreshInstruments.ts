@@ -5,7 +5,8 @@ import { ManualAssetModel, MacroSeriesModel } from "../db/models.js";
 import { ALL_USERS } from "../db/userScoped.js";
 import type { ManualAssetDoc } from "../db/models.js";
 import { toManualAssetDTO } from "../http/mappers.js";
-import { fetchInstrumentHistory, fetchLivePrices, PriceSourceError } from "../fx/instrumentPrices.js";
+import { fetchLivePrices, PriceSourceError } from "../fx/instrumentPrices.js";
+import { closesFor } from "../fx/ownCloses.js";
 import { createMepResolver, mepOnDates } from "../fx/mepOnDate.js";
 import type { MepResolver } from "../fx/mepOnDate.js";
 import { instrumentValuations, needsMep, valuationDates } from "../stats/instrumentValuations.js";
@@ -21,6 +22,7 @@ export interface RegenerationContext {
 export interface RegenerationOptions {
   hoy: string;
   live: boolean;
+  now?: Date;
 }
 
 const memoize = <T>(cache: Map<string, Promise<T>>, key: string, load: () => Promise<T>): Promise<T> => {
@@ -31,30 +33,36 @@ const memoize = <T>(cache: Map<string, Promise<T>>, key: string, load: () => Pro
   return pending;
 };
 
-export async function createRegenerationContext({ hoy, live }: RegenerationOptions): Promise<RegenerationContext> {
+export async function createRegenerationContext({ hoy, live, now = new Date() }: RegenerationOptions): Promise<RegenerationContext> {
   const points = await MacroSeriesModel.find({ serie: "usd_mep" }).sort({ fecha: 1 }).lean();
   const mep = createMepResolver(points.map(({ fecha, valor }) => ({ fecha, valor })));
   const histories = new Map<string, Promise<DailyClose[]>>();
   const livePrices = new Map<InstrumentSource, Promise<Map<string, number>>>();
 
-  const history = ({ instrumento }: InstrumentAsset) => {
-    const scope = instrumento.fuente === "cripto" ? `:${instrumento.desde}` : "";
-    return memoize(histories, `${instrumento.fuente}:${instrumento.ticker}${scope}`, () =>
-      fetchInstrumentHistory(instrumento.fuente, instrumento.ticker, instrumento.desde),
-    );
-  };
-
-  const livePrice = async ({ instrumento }: InstrumentAsset): Promise<number | null> => {
-    if (!live) return null;
-    const cached = livePrices.get(instrumento.fuente);
-    const pending = cached ?? fetchLivePrices(instrumento.fuente);
-    if (!cached) livePrices.set(instrumento.fuente, pending);
+  const quote = async ({ instrumento }: InstrumentAsset): Promise<number | null> => {
     try {
-      return (await pending).get(instrumento.ticker) ?? null;
+      return (await memoize(livePrices, instrumento.fuente, () => fetchLivePrices(instrumento.fuente))).get(instrumento.ticker) ?? null;
     } catch {
       return null;
     }
   };
+
+  const history = (asset: InstrumentAsset) => {
+    const { instrumento } = asset;
+    const scope = instrumento.fuente === "cripto" ? `:${instrumento.desde}` : "";
+    return memoize(histories, `${instrumento.fuente}:${instrumento.ticker}${scope}`, () =>
+      closesFor({
+        fuente: instrumento.fuente,
+        ticker: instrumento.ticker,
+        desde: instrumento.desde,
+        at: now,
+        persist: true,
+        livePrice: () => quote(asset),
+      }),
+    );
+  };
+
+  const livePrice = async (asset: InstrumentAsset): Promise<number | null> => (live ? quote(asset) : null);
 
   return { hoy, history, livePrice, mep };
 }
