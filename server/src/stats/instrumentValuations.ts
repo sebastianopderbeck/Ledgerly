@@ -41,6 +41,12 @@ export const closeOn = (cierres: DailyClose[], fecha: string): DailyClose | null
   return last !== null && daysBetween(last.fecha, fecha) <= PRICE_MAX_AGE_DAYS ? last : null;
 };
 
+export const mergeCloses = (remote: DailyClose[], own: DailyClose[]): DailyClose[] => {
+  const remoteDates = new Set(remote.map(({ fecha }) => fecha));
+  return [...remote, ...own.filter(({ fecha }) => !remoteDates.has(fecha))]
+    .sort((a, b) => a.fecha.localeCompare(b.fecha));
+};
+
 export const needsMep = ({ moneda, instrumento }: InstrumentAsset): boolean =>
   moneda !== INSTRUMENT_NATIVE_CURRENCY[instrumento.fuente];
 

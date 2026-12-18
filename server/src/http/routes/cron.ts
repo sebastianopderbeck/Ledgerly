@@ -36,8 +36,9 @@ export function createCronRouter({ env, ownerEmail, now }: CronDeps): Router {
   router.get("/macro", asyncHandler(async (req, res) => {
     requireCronSecret(req);
     const series = await backfillMacro();
-    const hoy = now().toISOString().slice(0, 10);
-    res.json({ ...series, inversiones: await refreshInstrumentAssets({}, { hoy, live: false }) });
+    const at = now();
+    const hoy = at.toISOString().slice(0, 10);
+    res.json({ ...series, inversiones: await refreshInstrumentAssets({}, { hoy, live: false, now: at }) });
   }));
 
   router.get("/mail/:source", asyncHandler(async (req, res) => {

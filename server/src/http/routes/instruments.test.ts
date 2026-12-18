@@ -5,12 +5,13 @@ vi.mock("../../fx/instrumentPrices.js", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../fx/instrumentPrices.js")>()),
   createInstrumentOptionsCache: () => fetchInstrumentOptions,
   fetchInstrumentHistory: vi.fn(),
+  fetchLivePrices: vi.fn(),
 }));
 import { withDb } from "../../testing/withDb.js";
 import { TEST_AUTH_CONFIG, withAuthedApi } from "../../testing/auth.js";
 import { createApp } from "../app.js";
-import { MacroSeriesModel } from "../../db/models.js";
-import { fetchInstrumentHistory, PriceSourceError } from "../../fx/instrumentPrices.js";
+import { InstrumentCloseModel, MacroSeriesModel } from "../../db/models.js";
+import { fetchInstrumentHistory, fetchLivePrices, PriceSourceError } from "../../fx/instrumentPrices.js";
 
 withDb();
 const app = createApp(TEST_AUTH_CONFIG);
@@ -21,6 +22,7 @@ beforeEach(() => {
   vi.setSystemTime(new Date("2026-12-04T12:00:00Z"));
   fetchInstrumentOptions.mockReset();
   vi.mocked(fetchInstrumentHistory).mockReset();
+  vi.mocked(fetchLivePrices).mockReset();
 });
 
 afterEach(() => {
@@ -28,6 +30,7 @@ afterEach(() => {
 });
 
 const priceUrl = (query: string) => `/api/net-worth/instruments/bonos/AL30/price?${query}`;
+const tsmPriceUrl = (query: string) => `/api/net-worth/instruments/cedears/TSM/price?${query}`;
 
 describe("GET /api/net-worth/instruments", () => {
   it("lista los instrumentos de la clase", async () => {
@@ -62,11 +65,46 @@ describe("GET /api/net-worth/instruments/:fuente/:ticker/price", () => {
     expect(res.body).toEqual({ fecha: "2026-12-02", precio: 75000, unidad: 100 });
   });
 
-  it("un ticker sin historial responde 404", async () => {
+  it("un ticker sin historial ni precio en vivo responde 404", async () => {
     vi.mocked(fetchInstrumentHistory).mockResolvedValue([]);
+    vi.mocked(fetchLivePrices).mockResolvedValue(new Map());
     const res = await auth.api.get(priceUrl("fecha=2026-12-02&moneda=ARS"));
     expect(res.status).toBe(404);
     expect(res.body.error).toBe("Ese instrumento no tiene precios para esa fecha");
+  });
+
+  it("un CEDEAR sin historial usa el precio en vivo y no guarda nada", async () => {
+    vi.mocked(fetchInstrumentHistory).mockResolvedValue([]);
+    vi.mocked(fetchLivePrices).mockResolvedValue(new Map([["TSM", 150]]));
+    const res = await auth.api.get(tsmPriceUrl("fecha=2026-12-04&moneda=ARS"));
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ fecha: "2026-12-03", precio: 150, unidad: 1 });
+    expect(await InstrumentCloseModel.countDocuments()).toBe(0);
+  });
+
+  it("una fecha con cierre propio guardado responde con ese cierre", async () => {
+    await InstrumentCloseModel.create({ fuente: "cedears", ticker: "TSM", fecha: "2026-12-01", cierre: 140 });
+    vi.mocked(fetchInstrumentHistory).mockResolvedValue([]);
+    vi.mocked(fetchLivePrices).mockResolvedValue(new Map([["TSM", 150]]));
+    const res = await auth.api.get(tsmPriceUrl("fecha=2026-12-01&moneda=ARS"));
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ fecha: "2026-12-01", precio: 140, unidad: 1 });
+  });
+
+  it("una fecha anterior a la primera captura responde 404", async () => {
+    vi.mocked(fetchInstrumentHistory).mockResolvedValue([]);
+    vi.mocked(fetchLivePrices).mockResolvedValue(new Map([["TSM", 150]]));
+    const res = await auth.api.get(tsmPriceUrl("fecha=2026-11-20&moneda=ARS"));
+    expect(res.status).toBe(404);
+    expect(res.body.error).toBe("Ese instrumento no tiene precios para esa fecha");
+  });
+
+  it("la lista en vivo caída responde 503", async () => {
+    vi.mocked(fetchInstrumentHistory).mockResolvedValue([]);
+    vi.mocked(fetchLivePrices).mockRejectedValue(new PriceSourceError("caída"));
+    const res = await auth.api.get(tsmPriceUrl("fecha=2026-12-04&moneda=ARS"));
+    expect(res.status).toBe(503);
+    expect(res.body.error).toBe("No se pudo consultar la fuente de precios");
   });
 
   it("la fuente caída responde 503", async () => {

@@ -141,7 +141,7 @@ describe("GET /api/cron/macro", () => {
     expect(res.status).toBe(200);
     expect(res.body).toEqual({ ...MACRO, inversiones: INVERSIONES });
     expect(backfillMacro).toHaveBeenCalledOnce();
-    expect(refreshInstrumentAssets).toHaveBeenCalledWith({}, { hoy: "2026-10-25", live: false });
+    expect(refreshInstrumentAssets).toHaveBeenCalledWith({}, { hoy: "2026-10-25", live: false, now: OUTSIDE });
   });
 
   it("no necesita usuario owner: las series macro son de todos", async () => {
