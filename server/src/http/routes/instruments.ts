@@ -5,7 +5,8 @@ import {
 } from "@ledgerly/shared";
 import { HttpError, asyncHandler } from "../errors.js";
 import { MacroSeriesModel } from "../../db/models.js";
-import { createInstrumentOptionsCache, fetchInstrumentHistory, PriceSourceError } from "../../fx/instrumentPrices.js";
+import { createInstrumentOptionsCache, fetchLivePrices, PriceSourceError } from "../../fx/instrumentPrices.js";
+import { closesFor } from "../../fx/ownCloses.js";
 import { createMepResolver, NO_MEP } from "../../fx/mepOnDate.js";
 import { closeOn } from "../../stats/instrumentValuations.js";
 
@@ -35,7 +36,14 @@ instrumentsRouter.get("/:fuente/:ticker/price", asyncHandler(async (req, res) =>
   const query = instrumentPriceQuerySchema.safeParse({ ...req.params, fecha: req.query.fecha, moneda: req.query.moneda });
   if (!query.success || query.data.fecha > todayIso()) throw new HttpError(400, INVALID_PRICE_QUERY);
   const { fuente, ticker, fecha, moneda } = query.data;
-  const historial = await fetchInstrumentHistory(fuente, ticker, fecha).catch((error: unknown) => {
+  const historial = await closesFor({
+    fuente,
+    ticker,
+    desde: fecha,
+    at: new Date(),
+    persist: false,
+    livePrice: async () => (await fetchLivePrices(fuente)).get(ticker) ?? null,
+  }).catch((error: unknown) => {
     throw sourceDownAsHttp(error);
   });
   const cierre = closeOn(historial, fecha);
