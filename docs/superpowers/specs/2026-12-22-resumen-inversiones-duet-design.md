@@ -14,8 +14,7 @@ vender.
 Las de la conversación:
 
 - **Automático**, como la integración de Daily.
-- **Solo tickers y porcentajes.** Nunca montos, cantidades, aportes ni patrimonio: el Drive es de una cuenta de
-  trabajo y sus administradores podrían verlo.
+- **Solo tickers y porcentajes.** Nunca montos, cantidades, aportes ni patrimonio, porque el archivo sale de Ledgerly.
 - Es para informarse, sin recomendaciones.
 
 Las mías, a revisar:
