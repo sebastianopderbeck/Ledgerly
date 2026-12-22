@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { fetchMarketHolidays, isClosingPrice, lastRuedaUpTo, ruedaOn } from "./marketCalendar.js";
+import { fetchMarketHolidays, ruedaBefore, ruedaOn } from "./marketCalendar.js";
 
 const FERIADOS = new Set(["2026-12-08", "2026-12-25"]);
 
@@ -7,24 +7,34 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const stubResponse = (response: Partial<Response>) => vi.stubGlobal("fetch", vi.fn().mockResolvedValue(response));
+const stubYears = (years: Record<string, unknown>) => {
+  const fetchMock = vi.fn(async (url: string) => {
+    const body = years[url.slice(-4)];
+    return { ok: body !== undefined, json: async () => body };
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  return fetchMock;
+};
 
 describe("fetchMarketHolidays", () => {
   it("saca los puentes turísticos, porque BYMA opera", async () => {
-    stubResponse({
-      ok: true,
-      json: async () => [{ fecha: "2026-12-07", tipo: "puente" }, { fecha: "2026-12-08", tipo: "inamovible" }],
-    });
-    expect(await fetchMarketHolidays("2026")).toEqual(new Set(["2026-12-08"]));
+    const fetchMock = stubYears({ 2026: [{ fecha: "2026-12-07", tipo: "puente" }, { fecha: "2026-12-08", tipo: "inamovible" }] });
+    expect(await fetchMarketHolidays("2026-12-22")).toEqual(new Set(["2026-12-08"]));
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
-  it("sin respuesta útil devuelve null", async () => {
-    stubResponse({ ok: false });
-    expect(await fetchMarketHolidays("2026")).toBeNull();
-    stubResponse({ ok: true, json: async () => [] });
-    expect(await fetchMarketHolidays("2026")).toBeNull();
+  it("en enero suma los del año anterior", async () => {
+    stubYears({ 2026: [{ fecha: "2026-12-25" }], 2027: [{ fecha: "2027-01-01" }] });
+    expect(await fetchMarketHolidays("2027-01-04")).toEqual(new Set(["2026-12-25", "2027-01-01"]));
+  });
+
+  it("si falta algún año devuelve null", async () => {
+    stubYears({ 2026: [{ fecha: "2026-12-25" }] });
+    expect(await fetchMarketHolidays("2027-01-04")).toBeNull();
+    stubYears({ 2026: [] });
+    expect(await fetchMarketHolidays("2026-12-22")).toBeNull();
     vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("sin red")));
-    expect(await fetchMarketHolidays("2026")).toBeNull();
+    expect(await fetchMarketHolidays("2026-12-22")).toBeNull();
   });
 });
 
@@ -40,26 +50,17 @@ describe("ruedaOn", () => {
   });
 });
 
-describe("lastRuedaUpTo", () => {
-  it("retrocede hasta el último día con rueda", () => {
-    expect(lastRuedaUpTo("2026-12-22", FERIADOS)).toBe("2026-12-22");
-    expect(lastRuedaUpTo("2026-12-27", FERIADOS)).toBe("2026-12-24");
-    expect(lastRuedaUpTo("2026-12-31", FERIADOS)).toBe("2026-12-30");
-  });
-});
-
-describe("isClosingPrice", () => {
-  const at = (time: string) => new Date(`2026-12-22T${time}:00-03:00`);
-
-  it("los bonos cierran a las 17 y las acciones y los CEDEARs a las 18, con 20 minutos de margen", () => {
-    expect(isClosingPrice("bonos", "2026-12-22", at("17:19"))).toBe(false);
-    expect(isClosingPrice("bonos", "2026-12-22", at("17:20"))).toBe(true);
-    expect(isClosingPrice("acciones", "2026-12-22", at("18:05"))).toBe(false);
-    expect(isClosingPrice("cedears", "2026-12-22", at("18:20"))).toBe(true);
+describe("ruedaBefore", () => {
+  it("da la última rueda completa antes de ese día", () => {
+    expect(ruedaBefore("2026-12-22", FERIADOS)).toBe("2026-12-21");
+    expect(ruedaBefore("2026-12-21", FERIADOS)).toBe("2026-12-18");
+    expect(ruedaBefore("2026-12-09", FERIADOS)).toBe("2026-12-07");
+    expect(ruedaBefore("2026-12-28", FERIADOS)).toBe("2026-12-24");
   });
 
-  it("un precio de un día anterior es un cierre, y cripto no tiene cierre", () => {
-    expect(isClosingPrice("acciones", "2026-12-21", at("09:00"))).toBe(true);
-    expect(isClosingPrice("cripto", "2026-12-21", at("18:05"))).toBe(false);
+  it("cada día con rueda cuenta una rueda distinta", () => {
+    const dias = ["2026-12-04", "2026-12-07", "2026-12-09", "2026-12-23", "2026-12-24", "2026-12-28"];
+    const ruedas = dias.map((dia) => ruedaBefore(dia, FERIADOS));
+    expect(new Set(ruedas).size).toBe(dias.length);
   });
 });

@@ -144,7 +144,7 @@ Local values go in `.env` (copied from `.env.example`). Production values go in 
 | `GOOGLE_VISION_API_KEY` | Production | OCR of image coupons with Google Cloud Vision. Without it the server uses the macOS OCR, which only works on a Mac. |
 | `ATLAS_URL` | No | For `bun run backup` and `bun run duet:*`: the `mongodb+srv://` string of Atlas. |
 | `DUET_FOLDER_ID` | No | Id of the private Drive folder for the Claude Duet summary. Without it the summary is off. Only on the Mac, not in Vercel. |
-| `DUET_HORARIOS` | No | Publishing times, Argentina time, comma-separated. Default `18:05`. |
+| `DUET_HORARIOS` | No | Publishing times, Argentina time, comma-separated. Default `11:20`. |
 
 ## Login
 
@@ -300,7 +300,7 @@ It runs outside the app: nothing in `api/`, the server or the client imports it,
 
 Design: [docs/superpowers/specs/2026-12-22-resumen-inversiones-duet-design.md](docs/superpowers/specs/2026-12-22-resumen-inversiones-duet-design.md) (in Spanish).
 
-**What leaves the app**: for each instrument you hold today, the ticker, its class, the currency it trades in, the date and time of the price, the change over the day, the week and the month, and the return since you bought it in pesos and dollars, all as percentages. Amounts, quantities, contributions, purchase dates, prices and asset names never go out, and a test checks that the file is the same when every amount is a thousand times larger. For an investment without an instrument only its class goes out (`bonos`, `acciones`, `cripto` or `otra`).
+**What leaves the app**: for each instrument you hold today, the ticker, its class, the currency it trades in, the date of the price, the change over its last full session, the week and the month, how it is moving today, and the return since you bought it in pesos and dollars, all as percentages. Amounts, quantities, contributions, purchase dates, prices and asset names never go out, and a test checks that the file is the same when every amount is a thousand times larger. For an investment without an instrument only its class goes out (`bonos`, `acciones`, `cripto` or `otra`).
 
 **What it reads**: production, through `ATLAS_URL`. It only runs queries and creates no collections or indexes. For a stricter setup, use an Atlas user with the `read` role on `ledgerly`; `bun run backup` works with it too.
 
@@ -311,9 +311,11 @@ It needs macOS and Claude Code signed in to a claude.ai account with the Google 
 3. `bun run duet:publicar` publishes it once.
 4. `bun run duet:instalar` schedules it. Run it again after changing `DUET_HORARIOS`, moving the repo or changing the Node version.
 
-If the Mac is asleep at that time the job runs when it wakes up, and does nothing if more than 30 minutes have passed. The log is `~/Library/Logs/ledgerly-duet.log`. `bun run duet:desinstalar` turns it off.
+If the Mac is asleep at that time the job runs when it wakes up, and does nothing if more than 10 minutes have passed. The log is `~/Library/Logs/ledgerly-duet.log`. `bun run duet:desinstalar` turns it off.
 
-**Prices**: BYMA stocks and CEDEARs trade until 18:00 and bonds until 17:00, and data912 can serve a cached price, so at 18:05 the price of a stock is usually not the close yet. Each asset says when its price was taken (`precio.hora`), whether it is a close (`precio.esCierre`) and whether it is older than the last trading day (`precio.viejo`).
+**What it counts**: the summary goes out at 11:30 Argentina time, when the US market opens, and the job publishes ten minutes earlier. At that hour BYMA has been open for less than an hour, so the figures are those of the last full session (`precio.fecha`): on Monday, Friday's. What a price has done today goes apart, in `hoyVa`, and only from 10:50 and if it has traded. Crypto never closes, so its day is the last 24 hours. `precio.viejo` marks a price older than the last session.
+
+While the US is on daylight saving time (March to November) its market opens at 10:30 Argentina time; the summary stays at 11:30.
 
 ## Import from iCloud (optional)
 

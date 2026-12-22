@@ -4,21 +4,22 @@ import { priceMoves, toPercent, type PriceMovesInput } from "./priceMoves.js";
 
 const at = (iso: string) => new Date(`${iso}:00-03:00`);
 
-const MARTES = at("2026-12-22T18:05");
+const MARTES = at("2026-12-22T11:20");
 const FERIADOS = new Set(["2026-12-08", "2026-12-25"]);
 
 const CIERRES = [
   { fecha: "2026-11-20", cierre: 80 },
-  { fecha: "2026-12-15", cierre: 125 },
-  { fecha: "2026-12-18", cierre: 98 },
-  { fecha: "2026-12-21", cierre: 100 },
+  { fecha: "2026-12-14", cierre: 125 },
+  { fecha: "2026-12-18", cierre: 100 },
+  { fecha: "2026-12-21", cierre: 110 },
 ];
 
 const quotes = (precio: number, tomado = MARTES, operado = true): BymaQuotes =>
   ({ tomado, cotizaciones: new Map([["GGAL", { precio, operado }]]) });
 
-const moves = (changes: Partial<PriceMovesInput> = {}) =>
-  priceMoves({ fuente: "acciones", ticker: "GGAL", cierres: CIERRES, quotes: quotes(110), holidays: FERIADOS, at: MARTES, ...changes });
+const moves = (changes: Partial<PriceMovesInput> = {}) => priceMoves({
+  fuente: "acciones", ticker: "GGAL", cierres: CIERRES, quotes: null, cambio24h: null, holidays: FERIADOS, at: MARTES, ...changes,
+});
 
 describe("toPercent", () => {
   it("redondea a dos decimales y no deja un cero negativo", () => {
@@ -28,65 +29,68 @@ describe("toPercent", () => {
 });
 
 describe("priceMoves en BYMA", () => {
-  it("compara el precio en vivo con el cierre anterior, el de hace una semana y el de hace un mes", () => {
+  it("cuenta la última rueda completa contra la anterior, la semana y el mes", () => {
     expect(moves()).toMatchObject({
-      precio: { fecha: "2026-12-22", hora: "18:05", esCierre: false, viejo: false },
+      precio: { fecha: "2026-12-21", hora: null, viejo: false },
       variacion: { dia: 10, semana: -12, mes: 37.5 },
+      hoyVa: null,
     });
   });
 
-  it("usa la hora en que se tomó el precio, no la de la consulta", () => {
-    expect(moves({ quotes: quotes(110, at("2026-12-22T16:40")) })?.precio).toMatchObject({ hora: "16:40", esCierre: false });
-    expect(moves({ fuente: "bonos", quotes: quotes(110, at("2026-12-22T17:40")) })?.precio.esCierre).toBe(true);
+  it("el lunes cuenta la del viernes", () => {
+    const lunes = moves({ at: at("2026-12-21T11:20"), cierres: CIERRES.slice(0, 3) });
+    expect(lunes?.precio).toEqual({ fecha: "2026-12-18", hora: null, viejo: false });
+    expect(lunes?.variacion.dia).toBe(-20);
   });
 
-  it("el precio en vivo reemplaza al del historial con la misma fecha", () => {
+  it("lo que va del día queda aparte y no cambia el cierre", () => {
     const cierres = [...CIERRES, { fecha: "2026-12-22", cierre: 999 }];
-    expect(moves({ cierres })?.variacion.dia).toBe(10);
-  });
-
-  it("sin operaciones en el día se queda con el último cierre y lo marca viejo", () => {
-    expect(moves({ quotes: quotes(100, MARTES, false) })).toMatchObject({
-      precio: { fecha: "2026-12-21", hora: null, esCierre: true, viejo: true },
-      variacion: { dia: 2.04 },
+    expect(moves({ cierres, quotes: quotes(121) })).toMatchObject({
+      precio: { fecha: "2026-12-21" }, variacion: { dia: 10 }, hoyVa: { porcentaje: 10, hora: "11:20" },
     });
   });
 
-  it("si la lista en vivo no responde usa el último cierre", () => {
-    expect(moves({ quotes: null })?.precio).toMatchObject({ fecha: "2026-12-21", viejo: true });
+  it("solo cuenta lo de hoy si operó y el precio es de hoy, pasados 20 minutos de la apertura", () => {
+    expect(moves({ quotes: quotes(121, MARTES, false) })?.hoyVa).toBeNull();
+    expect(moves({ quotes: quotes(121, at("2026-12-22T10:49")) })?.hoyVa).toBeNull();
+    expect(moves({ quotes: quotes(121, at("2026-12-21T17:00")) })?.hoyVa).toBeNull();
+    expect(moves({ quotes: quotes(121, at("2026-12-22T10:50")) })?.hoyVa).toEqual({ porcentaje: 10, hora: "10:50" });
   });
 
-  it("un feriado no inventa un precio del día ni lo marca viejo", () => {
-    const feriado = at("2026-12-25T18:05");
-    const cierres = [...CIERRES, { fecha: "2026-12-24", cierre: 105 }];
-    expect(moves({ at: feriado, quotes: quotes(105, feriado), cierres })).toMatchObject({
-      precio: { fecha: "2026-12-24", esCierre: true, viejo: false },
-      variacion: { dia: 5 },
+  it("si falta el último cierre lo marca viejo y no compara con lo de hoy", () => {
+    expect(moves({ cierres: CIERRES.slice(0, 3), quotes: quotes(121) })).toMatchObject({
+      precio: { fecha: "2026-12-18", viejo: true }, hoyVa: null,
     });
   });
 
-  it("si no hay cierre cercano deja la variación en null", () => {
-    expect(moves({ cierres: [{ fecha: "2026-12-21", cierre: 100 }] })?.variacion).toEqual({ dia: 10, semana: null, mes: null });
-    expect(moves({ cierres: [{ fecha: "2026-10-01", cierre: 100 }] })?.variacion.dia).toBeNull();
+  it("después de un feriado cuenta la rueda anterior, sin tomar un cierre guardado en el feriado", () => {
+    const cierres = [{ fecha: "2026-12-04", cierre: 100 }, { fecha: "2026-12-07", cierre: 105 }, { fecha: "2026-12-08", cierre: 105 }];
+    expect(moves({ at: at("2026-12-09T11:20"), cierres })).toMatchObject({
+      precio: { fecha: "2026-12-07", viejo: false }, variacion: { dia: 5 },
+    });
   });
 
-  it("sin ningún precio devuelve null", () => {
-    expect(moves({ cierres: [], quotes: null })).toBeNull();
+  it("si no hay cierre cercano deja la variación en null, y sin cierres devuelve null", () => {
+    expect(moves({ cierres: CIERRES.slice(2) })?.variacion).toEqual({ dia: 10, semana: null, mes: null });
+    expect(moves({ cierres: [] })).toBeNull();
   });
 });
 
 describe("priceMoves en cripto", () => {
   const velas = [{ fecha: "2026-12-15", cierre: 50 }, { fecha: "2026-12-21", cierre: 80 }, { fecha: "2026-12-22", cierre: 100 }];
+  const crypto = (changes: Partial<PriceMovesInput> = {}) =>
+    moves({ fuente: "cripto", ticker: "BTC", cierres: velas, cambio24h: 0.031, ...changes });
 
-  it("toma la vela en curso como precio de ahora", () => {
-    expect(moves({ fuente: "cripto", ticker: "BTC", cierres: velas, quotes: null })).toMatchObject({
-      precio: { fecha: "2026-12-22", hora: "18:05", esCierre: false, viejo: false },
-      variacion: { dia: 25, semana: 100, mes: null },
+  it("el día son las últimas 24 horas, con el precio de ahora", () => {
+    expect(crypto()).toMatchObject({
+      precio: { fecha: "2026-12-22", hora: "11:20", viejo: false },
+      variacion: { dia: 3.1, semana: 100, mes: null },
+      hoyVa: null,
     });
   });
 
-  it("si falta la vela de hoy lo marca viejo", () => {
-    expect(moves({ fuente: "cripto", ticker: "BTC", cierres: velas.slice(0, 2), quotes: null })?.precio)
-      .toEqual({ fecha: "2026-12-21", hora: null, esCierre: false, viejo: true });
+  it("sin el dato de 24 horas no lo reemplaza por otro, y sin la vela de hoy lo marca viejo", () => {
+    expect(crypto({ cambio24h: null })?.variacion.dia).toBeNull();
+    expect(crypto({ cierres: velas.slice(0, 2) })?.precio).toEqual({ fecha: "2026-12-21", hora: null, viejo: true });
   });
 });

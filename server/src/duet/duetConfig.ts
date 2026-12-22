@@ -1,7 +1,7 @@
 import { minutesOf } from "./argentinaClock.js";
 
-export const DEFAULT_PUBLISH_TIME = "18:05";
-export const PUBLISH_WINDOW_MINUTES = 30;
+export const DEFAULT_PUBLISH_TIME = "11:20";
+export const PUBLISH_WINDOW_MINUTES = 10;
 
 const TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/;
 const FOLDER_ID_PATTERN = /^[\w-]{10,}$/;

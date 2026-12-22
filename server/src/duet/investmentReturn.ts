@@ -11,24 +11,24 @@ export interface InvestmentReturn {
 
 const NO_RETURN: InvestmentReturn = { ars: null, usd: null };
 
-const revalued = async (asset: InstrumentAsset, cierres: DailyClose[], hoy: string, resolve: MepResolver): Promise<InstrumentAsset> => {
-  const mep = await mepOnDates(resolve, needsMep(asset) ? valuationDates(asset, hoy) : []);
-  const { valuaciones } = instrumentValuations({ asset, cierres, mep, hoy, precioActual: null });
+const revalued = async (asset: InstrumentAsset, cierres: DailyClose[], hasta: string, resolve: MepResolver): Promise<InstrumentAsset> => {
+  const mep = await mepOnDates(resolve, needsMep(asset) ? valuationDates(asset, hasta) : []);
+  const { valuaciones } = instrumentValuations({ asset, cierres, mep, hoy: hasta, precioActual: null });
   return { ...asset, valuaciones };
 };
 
 const percentOrNull = (ratio: number | null): number | null => (ratio === null ? null : toPercent(ratio));
 
 export const investmentReturn = async (
-  assets: InstrumentAsset[], cierres: DailyClose[], hoy: string, resolve: MepResolver,
+  assets: InstrumentAsset[], cierres: DailyClose[], hasta: string, resolve: MepResolver,
 ): Promise<InvestmentReturn> => {
-  const valued = await Promise.all(assets.map((asset) => revalued(asset, cierres, hoy, resolve)));
+  const valued = await Promise.all(assets.map((asset) => revalued(asset, cierres, hasta, resolve)));
   const desde = firstInvestmentDate(valued);
-  const mepHoy = await resolve(hoy);
-  if (desde === null || mepHoy === null || valued.some(({ valuaciones }) => valuaciones.length === 0)) return NO_RETURN;
-  const fechas = investmentRateDates(valued, desde, hoy);
+  const mepHasta = await resolve(hasta);
+  if (desde === null || mepHasta === null || valued.some(({ valuaciones }) => valuaciones.length === 0)) return NO_RETURN;
+  const fechas = investmentRateDates(valued, desde, hasta);
   const mep = await mepOnDates(resolve, fechas);
   if (mep.size !== fechas.length) return NO_RETURN;
-  const { rendimiento } = buildInvestments(valued, desde, hoy, mep, mepHoy).total;
+  const { rendimiento } = buildInvestments(valued, desde, hasta, mep, mepHasta).total;
   return { ars: percentOrNull(rendimiento.ars), usd: percentOrNull(rendimiento.usd) };
 };

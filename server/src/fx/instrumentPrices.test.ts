@@ -4,6 +4,7 @@ import {
   baseTickers,
   createInstrumentOptionsCache,
   fetchBymaQuotes,
+  fetchCryptoChange24h,
   fetchInstrumentHistory,
   fetchInstrumentOptions,
   fetchLivePrices,
@@ -113,14 +114,14 @@ describe("fetchBymaQuotes", () => {
   const AT = new Date("2026-12-22T21:05:00Z");
   const body = [{ symbol: "GGAL", c: 4625, v: 10 }, { symbol: "YPFD", c: 50, v: 0 }, { symbol: "PAMP", c: 30 }, { symbol: "X", c: 0 }];
 
-  it("dice qué cotizó hoy y descarta precios inválidos", async () => {
+  it("dice qué operó hoy y descarta precios inválidos", async () => {
     const fetchMock = vi.fn(async () => jsonResponse(body));
     vi.stubGlobal("fetch", fetchMock);
     const { tomado, cotizaciones } = await fetchBymaQuotes("acciones", AT);
     expect(fetchMock).toHaveBeenCalledWith("https://data912.com/live/arg_stocks");
     expect(tomado).toEqual(AT);
     expect(cotizaciones).toEqual(new Map([
-      ["GGAL", { precio: 4625, operado: true }], ["YPFD", { precio: 50, operado: false }], ["PAMP", { precio: 30, operado: true }],
+      ["GGAL", { precio: 4625, operado: true }], ["YPFD", { precio: 50, operado: false }], ["PAMP", { precio: 30, operado: false }],
     ]));
   });
 
@@ -134,6 +135,22 @@ describe("fetchBymaQuotes", () => {
     await expect(fetchBymaQuotes("bonos", AT)).rejects.toBeInstanceOf(PriceSourceError);
     vi.stubGlobal("fetch", vi.fn(async () => jsonResponse({ Error: "x" })));
     await expect(fetchBymaQuotes("bonos", AT)).rejects.toBeInstanceOf(PriceSourceError);
+  });
+});
+
+describe("fetchCryptoChange24h", () => {
+  it("da el cambio de las últimas 24 horas como proporción", async () => {
+    const fetchMock = vi.fn(async () => jsonResponse({ symbol: "BTCUSDT", priceChangePercent: "-2.500" }));
+    vi.stubGlobal("fetch", fetchMock);
+    expect(await fetchCryptoChange24h("BTC")).toBe(-0.025);
+    expect(fetchMock).toHaveBeenCalledWith("https://data-api.binance.vision/api/v3/ticker/24hr?symbol=BTCUSDT");
+  });
+
+  it("sin dato devuelve null y con la fuente caída lanza PriceSourceError", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => jsonResponse({})));
+    expect(await fetchCryptoChange24h("BTC")).toBeNull();
+    vi.stubGlobal("fetch", vi.fn(async () => jsonResponse({}, 500)));
+    await expect(fetchCryptoChange24h("BTC")).rejects.toBeInstanceOf(PriceSourceError);
   });
 });
 

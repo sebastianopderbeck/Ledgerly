@@ -8,9 +8,9 @@ const ENV = {
 };
 
 describe("readDuetConfig", () => {
-  it("lee la configuración y publica a las 18:05 si no se pide otra hora", () => {
+  it("lee la configuración y publica a las 11:20 si no se pide otra hora", () => {
     expect(readDuetConfig(ENV)).toEqual({
-      folderId: ENV.DUET_FOLDER_ID, atlasUrl: ENV.ATLAS_URL, ownerEmail: ENV.OWNER_EMAIL, horarios: ["18:05"],
+      folderId: ENV.DUET_FOLDER_ID, atlasUrl: ENV.ATLAS_URL, ownerEmail: ENV.OWNER_EMAIL, horarios: ["11:20"],
     });
   });
 
@@ -34,7 +34,7 @@ describe("readDuetConfig", () => {
 });
 
 describe("isPublishTime", () => {
-  it("publica desde la hora pedida y hasta 30 minutos después", () => {
-    expect(["18:04", "18:05", "18:35", "18:36"].map((now) => isPublishTime(["18:05"], now))).toEqual([false, true, true, false]);
+  it("publica desde la hora pedida y hasta 10 minutos después", () => {
+    expect(["11:19", "11:20", "11:30", "11:31"].map((now) => isPublishTime(["11:20"], now))).toEqual([false, true, true, false]);
   });
 });

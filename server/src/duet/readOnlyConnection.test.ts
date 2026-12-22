@@ -60,7 +60,7 @@ describe("connectReadOnly", () => {
     await mongoose.connect(mongod.getUri(), { ...READ_ONLY_OPTIONS, dbName: "ledgerly", monitorCommands: true });
     mongoose.connection.getClient().on("commandStarted", ({ commandName }) => commands.push(commandName));
     const ownerId = await findOwnerId(OWNER);
-    const summary = await loadInvestmentSummary(ownerId!, new Date("2026-12-22T21:05:00Z"));
+    const summary = await loadInvestmentSummary(ownerId!, new Date("2026-12-22T14:20:00Z"));
     expect(summary.activos.map(({ ticker }) => ticker)).toEqual(["GGAL"]);
     expect([...new Set(commands)]).toEqual(READ_COMMANDS);
   });

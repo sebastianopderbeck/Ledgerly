@@ -6,7 +6,10 @@ import {
 } from "@ledgerly/shared";
 import { MacroSeriesModel, ManualAssetModel } from "../db/models.js";
 import { toManualAssetDTO } from "../http/mappers.js";
-import { fetchBymaQuotes, isBymaSource, PriceSourceError, type BymaQuotes, type BymaSource } from "../fx/instrumentPrices.js";
+import {
+  fetchBymaQuotes, fetchCryptoChange24h, isBymaSource, PriceSourceError, type BymaQuotes, type BymaSource,
+} from "../fx/instrumentPrices.js";
+import type { SeriePoint } from "../fx/macroSources.js";
 import { createMepResolver, type MepResolver } from "../fx/mepOnDate.js";
 import { closesFor } from "../fx/ownCloses.js";
 import { addMonthsClamped } from "../stats/months.js";
@@ -14,7 +17,7 @@ import type { DailyClose } from "../stats/instrumentValuations.js";
 import { argentinaDate } from "../trading/zonedTime.js";
 import { argentinaIso } from "./argentinaClock.js";
 import { investmentReturn } from "./investmentReturn.js";
-import { fetchMarketHolidays, ruedaOn, type Holidays } from "./marketCalendar.js";
+import { fetchMarketHolidays, ruedaBefore, ruedaOn, type Holidays } from "./marketCalendar.js";
 import { priceMoves } from "./priceMoves.js";
 
 const HELD_TOLERANCE = 1e-9;
@@ -80,6 +83,7 @@ const describeHolding = async (holding: Holding, market: MarketData): Promise<In
     ticker,
     cierres: await loadCloses(holding, market),
     quotes: isBymaSource(fuente) ? market.quotes.get(fuente) ?? null : null,
+    cambio24h: isBymaSource(fuente) ? null : await fetchCryptoChange24h(ticker).catch(() => null),
     holidays: market.holidays,
     at: market.at,
   });
@@ -91,7 +95,8 @@ const describeHolding = async (holding: Holding, market: MarketData): Promise<In
     moneda: INSTRUMENT_NATIVE_CURRENCY[fuente],
     precio: moves.precio,
     variacion: moves.variacion,
-    desdeLaCompra: await investmentReturn(assets, moves.cierres, market.hoy, market.mep),
+    hoyVa: moves.hoyVa,
+    desdeLaCompra: await investmentReturn(assets, moves.cierres, moves.precio.fecha, market.mep),
   });
 };
 
@@ -101,22 +106,17 @@ const loadQuotes = async (holdings: Holding[], at: Date): Promise<MarketData["qu
     [fuente, await fetchBymaQuotes(fuente, at).catch(() => null)] as const)));
 };
 
-export async function loadInvestmentSummary(userId: Types.ObjectId, at: Date): Promise<InvestmentSummary> {
+export interface SummaryInput {
+  assets: ManualAssetDTO[];
+  mepPoints: SeriePoint[];
+  at: Date;
+}
+
+export async function buildInvestmentSummary({ assets, mepPoints, at }: SummaryInput): Promise<InvestmentSummary> {
   const hoy = argentinaDate(at);
-  const [docs, mepPoints, holidays] = await Promise.all([
-    ManualAssetModel.find({ userId, tipo: "inversion" }),
-    MacroSeriesModel.find({ serie: "usd_mep" }).sort({ fecha: 1 }).lean(),
-    fetchMarketHolidays(hoy.slice(0, 4)),
-  ]);
-  const assets = docs.map(toManualAssetDTO);
   const holdings = heldInstruments(assets, hoy);
-  const market: MarketData = {
-    at,
-    hoy,
-    holidays,
-    quotes: await loadQuotes(holdings, at),
-    mep: createMepResolver(mepPoints.map(({ fecha, valor }) => ({ fecha, valor }))),
-  };
+  const [holidays, quotes] = await Promise.all([fetchMarketHolidays(hoy), loadQuotes(holdings, at)]);
+  const market: MarketData = { at, hoy, holidays, quotes, mep: createMepResolver(mepPoints) };
   const described = await Promise.all(holdings.map(async (holding) =>
     ({ ticker: holding.ticker, asset: await describeHolding(holding, market) })));
   const activos = described.flatMap(({ asset }) => (asset ? [asset] : []));
@@ -124,10 +124,22 @@ export async function loadInvestmentSummary(userId: Types.ObjectId, at: Date): P
     tipo: "inversiones",
     dia: hoy,
     generado: argentinaIso(at),
-    rueda: ruedaOn(hoy, holidays),
+    rueda: { hoy: ruedaOn(hoy, holidays), ultima: ruedaBefore(hoy, holidays) },
     activos,
     sinTicker: classesWithoutTicker(assets),
     sinPrecio: described.flatMap(({ ticker, asset }) => (asset ? [] : [ticker])),
     control: controlOf(activos),
+  });
+}
+
+export async function loadInvestmentSummary(userId: Types.ObjectId, at: Date): Promise<InvestmentSummary> {
+  const [docs, points] = await Promise.all([
+    ManualAssetModel.find({ userId, tipo: "inversion" }),
+    MacroSeriesModel.find({ serie: "usd_mep" }).sort({ fecha: 1 }).lean(),
+  ]);
+  return buildInvestmentSummary({
+    assets: docs.map(toManualAssetDTO),
+    mepPoints: points.map(({ fecha, valor }) => ({ fecha, valor })),
+    at,
   });
 }

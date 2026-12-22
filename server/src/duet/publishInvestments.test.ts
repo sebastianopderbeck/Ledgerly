@@ -9,13 +9,13 @@ const ENV = {
 };
 
 const SUMMARY: InvestmentSummary = {
-  tipo: "inversiones", dia: "2026-12-22", generado: "2026-12-22T18:05:00-03:00", rueda: "si",
+  tipo: "inversiones", dia: "2026-12-22", generado: "2026-12-22T11:20:00-03:00", rueda: { hoy: "si", ultima: "2026-12-21" },
   activos: [], sinTicker: [], sinPrecio: [], control: "0123456789ab",
 };
 
 const createDeps = (changes: Partial<DuetDeps> = {}) => ({
   env: ENV,
-  now: () => new Date("2026-12-22T21:05:00Z"),
+  now: () => new Date("2026-12-22T14:20:00Z"),
   repoDir: "/repo",
   log: vi.fn(),
   load: vi.fn<DuetDeps["load"]>().mockResolvedValue(SUMMARY),
@@ -29,7 +29,8 @@ describe("runDuet", () => {
   it("publica el archivo del día en la carpeta configurada", async () => {
     const deps = createDeps();
     await runDuet("--publicar", deps);
-    expect(deps.publish).toHaveBeenCalledExactlyOnceWith({
+    expect(deps.publish).toHaveBeenCalledTimes(1);
+    expect(deps.publish).toHaveBeenCalledWith({
       folderId: ENV.DUET_FOLDER_ID, title: "inversiones-2026-12-22.json", content: JSON.stringify(SUMMARY, null, 2),
     });
   });
@@ -54,16 +55,16 @@ describe("runDuet", () => {
     const puntual = createDeps();
     await runDuet("--agenda", puntual);
     expect(puntual.publish).toHaveBeenCalledTimes(1);
-    const tarde = createDeps({ now: () => new Date("2026-12-22T22:30:00Z") });
+    const tarde = createDeps({ now: () => new Date("2026-12-22T14:31:00Z") });
     await runDuet("--agenda", tarde);
     expect(tarde.load).not.toHaveBeenCalled();
     expect(tarde.publish).not.toHaveBeenCalled();
   });
 
   it("instala con los horarios configurados y desinstala", async () => {
-    const deps = createDeps({ env: { ...ENV, DUET_HORARIOS: "17:15,18:05" } });
+    const deps = createDeps({ env: { ...ENV, DUET_HORARIOS: "11:20,17:15" } });
     await runDuet("--instalar", deps);
-    expect(deps.install).toHaveBeenCalledWith({ repoDir: "/repo", horarios: ["17:15", "18:05"] });
+    expect(deps.install).toHaveBeenCalledWith({ repoDir: "/repo", horarios: ["11:20", "17:15"] });
     await runDuet("--desinstalar", deps);
     expect(deps.uninstall).toHaveBeenCalledTimes(1);
   });

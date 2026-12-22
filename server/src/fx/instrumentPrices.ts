@@ -133,8 +133,15 @@ export const fetchBymaQuotes = async (fuente: BymaSource, at: Date): Promise<Bym
     tomado: new Date(at.getTime() - cacheAgeMs(res)),
     cotizaciones: new Map((body as BymaLive[])
       .filter(({ c }) => isValidClose(c))
-      .map(({ symbol, c, v }) => [symbol, { precio: c, operado: v !== 0 }])),
+      .map(({ symbol, c, v }) => [symbol, { precio: c, operado: v !== undefined && v > 0 }])),
   };
+};
+
+export const fetchCryptoChange24h = async (ticker: string): Promise<number | null> => {
+  const url = `${BINANCE}/ticker/24hr?symbol=${ticker}${USDT}`;
+  const body = (await getJson(url)) as { priceChangePercent?: string } | null;
+  const change = Number.parseFloat(body?.priceChangePercent ?? "");
+  return Number.isFinite(change) ? change / 100 : null;
 };
 
 const fetchBinanceLive = async (): Promise<Map<string, number>> => {

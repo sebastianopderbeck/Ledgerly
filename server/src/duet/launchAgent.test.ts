@@ -25,12 +25,12 @@ const answering = (answers: Partial<Record<string, CommandResult>>) =>
 
 describe("buildPlist", () => {
   const plist = buildPlist({
-    nodePath: "/opt/node/bin/node", claudePath: "/opt/claude/bin/claude", repoDir: "/repos/a & b", home: "/casa", horarios: ["17:15", "18:05"],
+    nodePath: "/opt/node/bin/node", claudePath: "/opt/claude/bin/claude", repoDir: "/repos/a & b", home: "/casa", horarios: ["11:20", "17:15"],
   });
 
   it("corre de lunes a viernes en cada horario", () => {
     expect(plist.match(/<key>Weekday<\/key>/g)).toHaveLength(10);
-    expect(plist).toContain("<integer>18</integer>\n      <key>Minute</key>\n      <integer>5</integer>");
+    expect(plist).toContain("<integer>11</integer>\n      <key>Minute</key>\n      <integer>20</integer>");
     expect(plist).not.toMatch(/<key>Weekday<\/key>\s*<integer>[067]<\/integer>/);
   });
 
@@ -44,7 +44,7 @@ describe("buildPlist", () => {
 describe("installAgent", () => {
   it("escribe el plist y lo carga de nuevo", async () => {
     const run = answering({ "-c": CLAUDE });
-    expect(await installAgent({ repoDir: "/repo", horarios: ["18:05"] }, { run, home, uid: 502 })).toBe(plistPath());
+    expect(await installAgent({ repoDir: "/repo", horarios: ["11:20"] }, { run, home, uid: 502 })).toBe(plistPath());
     expect(await readFile(plistPath(), "utf8")).toContain("<string>/repo</string>");
     expect(run.mock.calls.map(([, args]) => args).slice(1)).toEqual([
       ["bootout", `gui/502/${AGENT_LABEL}`],
@@ -54,20 +54,20 @@ describe("installAgent", () => {
 
   it("sin claude no instala nada", async () => {
     const run = answering({ "-c": { ...OK, code: 127 } });
-    await expect(installAgent({ repoDir: "/repo", horarios: ["18:05"] }, { run, home, uid: 502 })).rejects.toThrow('"claude"');
+    await expect(installAgent({ repoDir: "/repo", horarios: ["11:20"] }, { run, home, uid: 502 })).rejects.toThrow('"claude"');
     await expect(stat(plistPath())).rejects.toThrow();
   });
 
   it("avisa si launchctl no lo pudo cargar", async () => {
     const run = answering({ "-c": CLAUDE, bootstrap: { ...OK, code: 5, stderr: "Bootstrap failed" } });
-    await expect(installAgent({ repoDir: "/repo", horarios: ["18:05"] }, { run, home, uid: 502 })).rejects.toThrow("Bootstrap failed");
+    await expect(installAgent({ repoDir: "/repo", horarios: ["11:20"] }, { run, home, uid: 502 })).rejects.toThrow("Bootstrap failed");
   });
 });
 
 describe("uninstallAgent", () => {
   it("lo saca aunque no esté instalado", async () => {
     const run = answering({ "-c": CLAUDE });
-    await installAgent({ repoDir: "/repo", horarios: ["18:05"] }, { run, home, uid: 502 });
+    await installAgent({ repoDir: "/repo", horarios: ["11:20"] }, { run, home, uid: 502 });
     await uninstallAgent({ run, home, uid: 502 });
     await expect(stat(plistPath())).rejects.toThrow();
     await expect(uninstallAgent({ run, home, uid: 502 })).resolves.toBeUndefined();

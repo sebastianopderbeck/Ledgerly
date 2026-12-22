@@ -1,18 +1,12 @@
-import type { InstrumentSource } from "@ledgerly/shared";
-import { argentinaDate } from "../trading/zonedTime.js";
 import { addDays } from "../stats/months.js";
-import type { BymaSource } from "../fx/instrumentPrices.js";
-import { argentinaTime, minutesOf } from "./argentinaClock.js";
 
 export type Rueda = "si" | "no" | "sin-confirmar";
 
 const HOLIDAYS_URL = "https://api.argentinadatos.com/v1/feriados";
 const TOURISM_BRIDGE = "puente";
 const LAST_DAY_OF_YEAR = "12-31";
-const PRICE_DELAY_MINUTES = 20;
+const LOOKBACK_DAYS = 45;
 const WEEKEND = [0, 6];
-
-const CLOSE_TIME: Record<BymaSource, string> = { bonos: "17:00", acciones: "18:00", cedears: "18:00" };
 
 interface HolidayRow {
   fecha: string;
@@ -21,16 +15,22 @@ interface HolidayRow {
 
 export type Holidays = ReadonlySet<string> | null;
 
-export const fetchMarketHolidays = async (year: string): Promise<Holidays> => {
+const fetchYear = async (year: string): Promise<string[] | null> => {
   try {
     const res = await fetch(`${HOLIDAYS_URL}/${year}`);
     if (!res.ok) return null;
     const body = (await res.json()) as HolidayRow[] | null;
     if (!Array.isArray(body) || body.length === 0) return null;
-    return new Set(body.filter(({ tipo }) => tipo !== TOURISM_BRIDGE).map(({ fecha }) => fecha));
+    return body.filter(({ tipo }) => tipo !== TOURISM_BRIDGE).map(({ fecha }) => fecha);
   } catch {
     return null;
   }
+};
+
+export const fetchMarketHolidays = async (hoy: string): Promise<Holidays> => {
+  const years = [...new Set([addDays(hoy, -LOOKBACK_DAYS), hoy].map((fecha) => fecha.slice(0, 4)))];
+  const holidays = await Promise.all(years.map(fetchYear));
+  return holidays.includes(null) ? null : new Set(holidays.flatMap((fechas) => fechas ?? []));
 };
 
 const isWeekend = (fecha: string): boolean => WEEKEND.includes(new Date(`${fecha}T00:00:00Z`).getUTCDay());
@@ -40,12 +40,7 @@ export const ruedaOn = (fecha: string, holidays: Holidays): Rueda => {
   return holidays ? "si" : "sin-confirmar";
 };
 
-export const lastRuedaUpTo = (fecha: string, holidays: Holidays): string =>
-  ruedaOn(fecha, holidays) === "no" ? lastRuedaUpTo(addDays(fecha, -1), holidays) : fecha;
-
-export const isClosingPrice = (fuente: InstrumentSource, fecha: string, tomado: Date): boolean => {
-  if (fuente === "cripto") return false;
-  const dia = argentinaDate(tomado);
-  if (fecha !== dia) return fecha < dia;
-  return minutesOf(argentinaTime(tomado)) >= minutesOf(CLOSE_TIME[fuente]) + PRICE_DELAY_MINUTES;
+export const ruedaBefore = (fecha: string, holidays: Holidays): string => {
+  const previous = addDays(fecha, -1);
+  return ruedaOn(previous, holidays) === "no" ? ruedaBefore(previous, holidays) : previous;
 };
