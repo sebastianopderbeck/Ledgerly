@@ -3,6 +3,7 @@ import {
   PriceSourceError,
   baseTickers,
   createInstrumentOptionsCache,
+  fetchBymaQuotes,
   fetchInstrumentHistory,
   fetchInstrumentOptions,
   fetchLivePrices,
@@ -105,6 +106,34 @@ describe("fetchLivePrices", () => {
   it("lanza PriceSourceError si la fuente falla", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => jsonResponse({}, 503)));
     await expect(fetchLivePrices("cripto")).rejects.toBeInstanceOf(PriceSourceError);
+  });
+});
+
+describe("fetchBymaQuotes", () => {
+  const AT = new Date("2026-12-22T21:05:00Z");
+  const body = [{ symbol: "GGAL", c: 4625, v: 10 }, { symbol: "YPFD", c: 50, v: 0 }, { symbol: "PAMP", c: 30 }, { symbol: "X", c: 0 }];
+
+  it("dice qué cotizó hoy y descarta precios inválidos", async () => {
+    const fetchMock = vi.fn(async () => jsonResponse(body));
+    vi.stubGlobal("fetch", fetchMock);
+    const { tomado, cotizaciones } = await fetchBymaQuotes("acciones", AT);
+    expect(fetchMock).toHaveBeenCalledWith("https://data912.com/live/arg_stocks");
+    expect(tomado).toEqual(AT);
+    expect(cotizaciones).toEqual(new Map([
+      ["GGAL", { precio: 4625, operado: true }], ["YPFD", { precio: 50, operado: false }], ["PAMP", { precio: 30, operado: true }],
+    ]));
+  });
+
+  it("descuenta el tiempo que la respuesta pasó en caché", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify(body), { headers: { age: "1500" } })));
+    expect((await fetchBymaQuotes("acciones", AT)).tomado).toEqual(new Date("2026-12-22T20:40:00Z"));
+  });
+
+  it("una respuesta inválida lanza PriceSourceError", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => jsonResponse({}, 500)));
+    await expect(fetchBymaQuotes("bonos", AT)).rejects.toBeInstanceOf(PriceSourceError);
+    vi.stubGlobal("fetch", vi.fn(async () => jsonResponse({ Error: "x" })));
+    await expect(fetchBymaQuotes("bonos", AT)).rejects.toBeInstanceOf(PriceSourceError);
   });
 });
 

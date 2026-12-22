@@ -17,6 +17,7 @@ Stack: Vite + React 18 + MUI on the client, Express + MongoDB (Mongoose) on the 
 - **Deudas** (debts): **Créditos** tracks an ICBC UVA mortgage from its monthly coupons (PDF, or a screenshot read with OCR), with amortization, the USD value of each installment and a prepayment simulator. **Auto** tracks a car savings plan (plan de ahorro) from its coupons.
 - **Patrimonio** (net worth): assets and liabilities in pesos and dollars, and their evolution. **Inversiones** (investments) with automatic prices for Argentine bonds, stocks and CEDEARs (data912) and crypto (Binance public market data). **Trading** reads an exchange "Transaction History" export (CSV files or a ZIP) and answers whether trading made or lost money, in USDT. **Contexto** shows the macro context: official and MEP dollar, UVA, the 30-day deposit rate, inflation and REM expectations.
 - **Mail import**: read-only import of statements, coupons and payslips from iCloud Mail (IMAP) and Gmail (Gmail API), on demand or with a daily Vercel cron.
+- **Investment summary for Claude Duet** (optional): a job on your Mac leaves a small daily file with tickers and percentages, never amounts, in a private Google Drive folder.
 - **Multiple users**: Google sign-in for an owner and an allowlist; each user sees only their own data.
 - **Mobile**: responsive layout and an installable PWA.
 - Two pages have routes but no menu entry: `/presupuestos` (budgets) and `/installments` (installment purchases and the savings from interest-free installments).
@@ -49,6 +50,7 @@ server/             Express API (@ledgerly/server)
   src/stats/        derived figures for each page
   src/rules/        category rules and default rules
   src/trading/      exchange export import
+  src/duet/         daily investment summary for Claude Duet (runs on a Mac, not in Vercel)
   src/vercel/       serverless handler used by api/index.ts
   scripts/          capture-fixtures.ts (see "Other scripts")
 shared/             zod schemas, DTOs and types shared by client and server (@ledgerly/shared)
@@ -80,7 +82,7 @@ Users other than the owner get the system category rules automatically the first
 
 ## Scripts
 
-Run them from the repo root with `bun run <script>`. Every script that touches the database reads `MONGO_URL` from `.env`. The ones marked "owner" work on the owner's data, so they need `OWNER_EMAIL` and an existing owner (`bun run migrate:owner` first).
+Run them from the repo root with `bun run <script>`. Every script that touches the database reads `MONGO_URL` from `.env`, except `backup` and `duet:*`, which use `ATLAS_URL`. The ones marked "owner" work on the owner's data, so they need `OWNER_EMAIL` and an existing owner (`bun run migrate:owner` first).
 
 | Script | What it does |
 |---|---|
@@ -103,6 +105,9 @@ Run them from the repo root with `bun run <script>`. Every script that touches t
 | `seed:macro` | Downloads the macro series: official and MEP dollar, UVA, 30-day deposit rate, REM 12-month inflation expectation, and inflation (shared by all users). |
 | `seed:fingerprints` | Owner. Recomputes the duplicate-detection fingerprint of every transaction. |
 | `gmail:auth` | Authorizes Ledgerly to read your Gmail (read-only) and saves the refresh token in `.env` (see "Import from Gmail"). |
+| `duet:ver` | Owner, reads Atlas. Prints today's investment summary for Claude Duet without publishing it (see "Investment summary for Claude Duet"). |
+| `duet:publicar` | Owner, reads Atlas. Publishes today's summary to the Drive folder. |
+| `duet:instalar`, `duet:desinstalar` | Installs or removes the macOS job that publishes it from Monday to Friday. |
 | `backup` | Copies the Atlas database to `backups/` (see "Backups"). |
 | `backup:restore-local` | Restores the latest backup into the local Docker MongoDB. |
 
@@ -137,7 +142,9 @@ Local values go in `.env` (copied from `.env.example`). Production values go in 
 | `MAIL_SYNC_DAYS` | No | Days of the month (`DD-DD`, for example `25-5`) on which the mail crons search. Missing or invalid turns the automatic search off. |
 | `CRON_SECRET` | Production | Secret Vercel sends to the crons. Without it every cron call gets a 401. |
 | `GOOGLE_VISION_API_KEY` | Production | OCR of image coupons with Google Cloud Vision. Without it the server uses the macOS OCR, which only works on a Mac. |
-| `ATLAS_URL` | No | Only for `bun run backup`: the `mongodb+srv://` string of Atlas. |
+| `ATLAS_URL` | No | For `bun run backup` and `bun run duet:*`: the `mongodb+srv://` string of Atlas. |
+| `DUET_FOLDER_ID` | No | Id of the private Drive folder for the Claude Duet summary. Without it the summary is off. Only on the Mac, not in Vercel. |
+| `DUET_HORARIOS` | No | Publishing times, Argentina time, comma-separated. Default `18:05`. |
 
 ## Login
 
@@ -284,6 +291,29 @@ Web uploads accept files of up to 4 MB (Vercel cuts off requests larger than 4.5
 ### Logs
 
 `bunx vercel logs <deployment-url>` or the **Logs** tab of the project in Vercel. `GET /api/health` answers `{"status":"ok"}` without a session.
+
+## Investment summary for Claude Duet (optional)
+
+A job on your Mac publishes a small JSON file, `inversiones-<YYYY-MM-DD>.json`, to a private Google Drive folder from Monday to Friday. A Claude Duet scheduled task reads it and writes a short summary of how your investments did.
+
+It runs outside the app: nothing in `api/`, the server or the client imports it, so if it fails Ledgerly keeps working. It is off until you set `DUET_FOLDER_ID`.
+
+Design: [docs/superpowers/specs/2026-12-22-resumen-inversiones-duet-design.md](docs/superpowers/specs/2026-12-22-resumen-inversiones-duet-design.md) (in Spanish).
+
+**What leaves the app**: for each instrument you hold today, the ticker, its class, the currency it trades in, the date and time of the price, the change over the day, the week and the month, and the return since you bought it in pesos and dollars, all as percentages. Amounts, quantities, contributions, purchase dates, prices and asset names never go out, and a test checks that the file is the same when every amount is a thousand times larger. For an investment without an instrument only its class goes out (`bonos`, `acciones`, `cripto` or `otra`).
+
+**What it reads**: production, through `ATLAS_URL`. It only runs queries and creates no collections or indexes. For a stricter setup, use an Atlas user with the `read` role on `ledgerly`; `bun run backup` works with it too.
+
+It needs macOS and Claude Code signed in to a claude.ai account with the Google Drive connector.
+
+1. In `.env`: `ATLAS_URL` (the one `bun run backup` uses), `OWNER_EMAIL` (the same as in production) and `DUET_FOLDER_ID` (the last part of the folder's link).
+2. `bun run duet:ver` prints the file without publishing it. Check that it holds only what you expect.
+3. `bun run duet:publicar` publishes it once.
+4. `bun run duet:instalar` schedules it. Run it again after changing `DUET_HORARIOS`, moving the repo or changing the Node version.
+
+If the Mac is asleep at that time the job runs when it wakes up, and does nothing if more than 30 minutes have passed. The log is `~/Library/Logs/ledgerly-duet.log`. `bun run duet:desinstalar` turns it off.
+
+**Prices**: BYMA stocks and CEDEARs trade until 18:00 and bonds until 17:00, and data912 can serve a cached price, so at 18:05 the price of a stock is usually not the close yet. Each asset says when its price was taken (`precio.hora`), whether it is a close (`precio.esCierre`) and whether it is older than the last trading day (`precio.viejo`).
 
 ## Import from iCloud (optional)
 
