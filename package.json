@@ -25,6 +25,10 @@
     "seed:macro": "tsx --env-file=.env server/src/import/backfillMacro.ts",
     "seed:fingerprints": "tsx --env-file=.env server/src/import/backfillFingerprints.ts",
     "gmail:auth": "tsx --env-file=.env server/src/gmail/authorizeGmail.ts",
+    "duet:ver": "tsx --conditions=source --env-file=.env server/src/duet/publishInvestments.ts --ver",
+    "duet:publicar": "tsx --conditions=source --env-file=.env server/src/duet/publishInvestments.ts --publicar",
+    "duet:instalar": "tsx --conditions=source --env-file=.env server/src/duet/publishInvestments.ts --instalar",
+    "duet:desinstalar": "tsx --conditions=source --env-file=.env server/src/duet/publishInvestments.ts --desinstalar",
     "backup": "bash scripts/backup-atlas.sh",
     "backup:restore-local": "bash scripts/restore-local.sh"
   },

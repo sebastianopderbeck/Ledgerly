@@ -30,6 +30,12 @@ interface BymaCandle {
 interface BymaLive {
   symbol: string;
   c: number;
+  v?: number;
+}
+
+export interface BymaQuotes {
+  tomado: Date;
+  cotizaciones: Map<string, { precio: number; operado: boolean }>;
 }
 
 interface BinanceTicker {
@@ -110,6 +116,32 @@ const fetchBymaLive = async (fuente: BymaSource): Promise<Map<string, number>> =
   const body = await getJson(`${DATA912}/live/${BYMA_PATHS[fuente].live}`);
   if (!Array.isArray(body)) throw new PriceSourceError(`Respuesta inesperada de precios en vivo de ${fuente}`);
   return new Map((body as BymaLive[]).filter(({ c }) => isValidClose(c)).map(({ symbol, c }) => [symbol, c]));
+};
+
+const cacheAgeMs = (res: Response): number => {
+  const seconds = Number(res.headers.get("age") ?? 0);
+  return Number.isFinite(seconds) && seconds > 0 ? seconds * 1000 : 0;
+};
+
+export const fetchBymaQuotes = async (fuente: BymaSource, at: Date): Promise<BymaQuotes> => {
+  const url = `${DATA912}/live/${BYMA_PATHS[fuente].live}`;
+  const res = await request(url);
+  if (!res.ok) throw new PriceSourceError(`${url} respondió ${res.status}`);
+  const body = await readJson(res, url);
+  if (!Array.isArray(body)) throw new PriceSourceError(`Respuesta inesperada de precios en vivo de ${fuente}`);
+  return {
+    tomado: new Date(at.getTime() - cacheAgeMs(res)),
+    cotizaciones: new Map((body as BymaLive[])
+      .filter(({ c }) => isValidClose(c))
+      .map(({ symbol, c, v }) => [symbol, { precio: c, operado: v !== undefined && v > 0 }])),
+  };
+};
+
+export const fetchCryptoChange24h = async (ticker: string): Promise<number | null> => {
+  const url = `${BINANCE}/ticker/24hr?symbol=${ticker}${USDT}`;
+  const body = (await getJson(url)) as { priceChangePercent?: string } | null;
+  const change = Number.parseFloat(body?.priceChangePercent ?? "");
+  return Number.isFinite(change) ? change / 100 : null;
 };
 
 const fetchBinanceLive = async (): Promise<Map<string, number>> => {
